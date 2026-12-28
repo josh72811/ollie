@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Ollie • The Yard</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:#151413;color:#fff4e3;overflow:hidden;display:grid;place-items:center;height:100dvh;font: bold 14px monospace}
+canvas{display:block;cursor:pointer}aside{display:none;position:absolute;bottom:9%;letter-spacing:2px}
+@media(orientation:portrait){aside{display:block}}
+dialog{padding:0;border:3px solid #151413;background:#fff4e3;color:#151413;box-shadow:6px 6px #151413;width:min(394px,90vw);max-height:94dvh;touch-action:pan-y}
+dialog::backdrop{background:#100e0bc2}
+dialog *{touch-action:pan-y}
+header,footer,dialog button{display:flex;align-items:center;justify-content:space-between}
+header{padding:8px 14px;background:#151413;color:#fff4e3;font:900 italic 22px Arial}
+header small{font:bold 12px monospace;color:#ff8036;letter-spacing:2px}
+button{cursor:pointer;color:inherit;background:transparent;border:0;min-height:42px;font:900 italic 15px Arial;padding:0 14px}
+button:focus-visible{outline:3px solid #ef6921;outline-offset:-3px}
+#tracks button{width:100%;border-bottom:1px dashed #857768;gap:10px}
+#tracks button::before{content:'○';font:bold 18px monospace}
+#tracks button[aria-pressed=true]{background:#ff792e}
+#tracks button[aria-pressed=true]::before{content:'▶';font-size:14px}
+#tracks small{margin-left:auto;font:bold 11px monospace}
+footer{padding:6px 10px}
+#done{background:#151413;color:#fff4e3;transform:rotate(-2deg)}
+</style>
+<canvas aria-label="Ollie. Tap or press Space to jump. Hold to repeat. P to pause. M to mute."></canvas><aside>ROTATE FOR A WIDER VIEW</aside>
+<dialog aria-label="Music options"><header>OPTIONS <small>SOUNDTRACK</small></header>
+<div id="tracks"></div><footer><button id="cancel">CANCEL</button><button id="done">SAVE &amp; CLOSE</button></footer></dialog>
+<script src="physics.js"></script><script src="game.js"></script></html>

@@ -1,0 +1,10 @@
+{
+  "name": "ollie",
+  "private": true,
+  "scripts": {
+    "start": "node build.js && node serve.js",
+    "build": "node build.js",
+    "test": "node test.js",
+    "deploy": "git push origin main"
+  }
+}
