@@ -2,6 +2,12 @@
 
 [Play The Yard](https://josh72811.github.io/ollie/) in a landscape browser. Tap to start, tap to jump, and hold to repeat jumps. On desktop, use Space to jump, P to pause and O to pick a soundtrack.
 
+## Levels and creator
+
+Tap **Levels + Creator** on the title or pause screen, or press L. Choose a course or ride Endless for a distance record. The landscape layout turns sideways when the screen is in portrait.
+
+The creator saves three lines in this browser. Select a tile to insert after it, or select Start to insert at the beginning. Spacing changes the distance to the next obstacle. Chain is an immediate rebound on flat ground. Downhill jumps have fixed spacing for the longer landing. Ride tests the current line, adding any descents needed to finish at street height.
+
 ## Local development
 
 With Node.js and npm installed, run `npm start` and open [the local game](http://127.0.0.1:5193/). No package downloads are needed. Restart after edits to rebuild the standalone file.

@@ -2,11 +2,18 @@ const canvas=document.querySelector('canvas'),g=canvas.getContext('2d')
 const H=340,floor=309,ink='#161514',cream='#fff4e6',orange='#fc6907'
 let W,X,scale,p=fresh(),mode='ready',held=false,attempt=1,best=0,timer=0,dust=[],muted=false
 try{best=Number(localStorage.ollieBestV2)||0;muted=localStorage.ollieMuted==='yes'}catch{}
+let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieBestV2',endless=false,customRide=false
+let prevX=0,prevY=0,viewX=0,viewY=0
 function resize(){
- W=Math.max(570,Math.min(880,H*innerWidth/innerHeight))
+ portrait=innerWidth<innerHeight
+ const width=Math.max(innerWidth,innerHeight),height=Math.min(innerWidth,innerHeight)
+ const style=document.documentElement.style
+ style.setProperty('--turn',portrait?'90deg':'0deg')
+ style.setProperty('--fit',Math.min(1.35,width/575,height/333))
+ W=Math.max(570,Math.min(880,H*width/height))
  X=W*.254
- const css=Math.min(innerWidth/W,innerHeight/H)
- scale=Math.min(4,css*devicePixelRatio)
+ const css=Math.min(width/W,height/H)
+ scale=Math.min(2.5,css*devicePixelRatio)
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
  canvas.style.width=W*css+'px';canvas.style.height=H*css+'px'
  g.setTransform(scale,0,0,scale,0,0)
@@ -121,28 +128,42 @@ function spray(n){
  for(let i=0;i<n;i++)dust.push({x:riderX()+Math.random()*70-36,y:floor-p.y-6,vx:Math.random()*170-210,vy:-Math.random()*120,r:Math.random()*2+.4,life:.15+Math.random()*.23})
 }
 function fx(k){effect(k);spray(k==='pop'?6:11)}
-function save(){try{localStorage.ollieBestV2=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
-function reset(){quietWind();p=fresh();mode='run';held=false;dust=[];timer=0}
+function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
+function reset(){quietWind();prevX=prevY=0;if(endless)loadCourse(null);p=fresh();mode='run';held=false;dust=[];timer=0}
 function pause(){if(mode==='run'){quietWind();mode='pause';held=false}else if(mode==='pause')mode='run'}
+function overLevels(x,y){return ['ready','pause','won'].includes(mode)&&Math.abs(x-W*.6)<91&&Math.abs(y-(mode==='ready'?266:237))<22}
 function press(x,y){
- if(y<48&&x>W-157&&x<=W-92){openOptions();return}
+ if(y<48&&x>W-157&&x<=W-92)return
  unlock().catch(()=>{})
  if(y<51&&x>W-92){
   if(x<W-46){muted=!muted;if(muted)quietWind();save()}else pause()
   return
  }
+ if(overLevels(x,y))return
  if(mode==='ready'||mode==='won'){attempt=1;reset();return}
  if(mode==='pause'){pause();return}
  if(mode==='run'){held=true;p.buffer=bufferTime}
 }
-canvas.onpointerdown=e=>{
+function coords(e){
  const r=canvas.getBoundingClientRect()
+ const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
+ return portrait?[v*W,(1-u)*H]:[u*W,v*H]
+}
+canvas.onpointerdown=e=>{
  canvas.setPointerCapture(e.pointerId)
- press((e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height)
+ press(...coords(e))
+}
+canvas.onclick=e=>{
+ const [x,y]=coords(e)
+ if(y<48&&x>W-157&&x<=W-92){openOptions();return}
+ if(overLevels(x,y)){
+  if(customRide)openEditor(slot);else openRoutes()
+ }
 }
 onpointerup=onpointercancel=()=>held=false
 onkeydown=e=>{
- if(e.repeat||options.open)return
+ if(e.repeat||options.open||routes.open)return
+ if(e.code==='KeyL'){unlock();openRoutes();return}
  if(e.code==='KeyO'){openOptions();return}
  if(['Space','ArrowUp','KeyW','Enter'].includes(e.code)){e.preventDefault();press(0,100)}
  if(e.code==='Escape'||e.code==='KeyP'){ac?.resume();pause()}
@@ -156,16 +177,24 @@ function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
 function label(s,x,y,size,c=ink,align='center'){
  g.fillStyle=c;g.textAlign=align;g.font='900 italic '+size+'px Arial, sans-serif';g.fillText(s,x,y)
 }
+// Clip each source only once. Blit the small transparent sprite at subpixel coordinates.
+const sprites=new Map()
 function cut(img,path,sx,sy,sw,sh,x,y,w,h){
- g.save();g.translate(x,y);g.scale(w/sw,h/sh);g.translate(-sx,-sy)
- g.clip(path);g.drawImage(img,0,0);g.restore()
+ if(!sprites.has(path)){
+  const c=document.createElement('canvas')
+  c.width=sw;c.height=sh
+  const ctx=c.getContext('2d')
+  ctx.translate(-sx,-sy);ctx.clip(path);ctx.drawImage(img,0,0)
+  sprites.set(path,c)
+ }
+ g.drawImage(sprites.get(path),x,y,w,h)
 }
 const rider=new Path2D('M307 648 Q304 618 342 575 L375 540 Q366 490 451 496 Q462 433 525 441 Q568 447 581 502 L600 516 575 540 551 572 507 585 532 594 Q588 584 564 668 L547 712 571 748 Q605 733 602 760 L555 789 Q554 826 528 823 Q502 824 500 792 L401 792 Q397 825 376 823 Q351 822 351 790 Q299 779 306 749 L349 749 352 731 Q307 719 307 648Z')
 const hazard=new Path2D('M608 869 L611 844 625 842 674 672 Q681 660 711 669 L778 843 794 846 797 869 Z')
 const flicks=new Path2D('M-48 -17 Q-66 -28 -69 -25 Q-70 -22 -48 -17 M-49 -13 Q-72 -16 -72 -12 Q-71 -9 -49 -13 M-48 -9 Q-67 -5 -65 -2 Q-63 1 -48 -9')
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
 function skater(){
- g.save();g.translate(riderX(),floor-p.y)
+ g.save();g.translate(riderX(),floor-viewY)
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
  if(!p.on && p.t<flight){
   g.fillStyle=ink;g.fill(flicks)
@@ -261,14 +290,14 @@ function finishMural(x){
 }
 function world(){
  rect(0,0,W,H,cream)
- skyline(p.x);wall(p.x)
+ skyline(viewX);wall(viewX)
 
  for(let r of roads){
-  let l=X+r.a-p.x,b=X+r.b-p.x,y=floor-r.h
+  let l=X+r.a-viewX,b=X+r.b-viewX,y=floor-r.h
   if(b<0||l>W)continue
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
   rect(0,y,W,H,ink)
-  for(let i=l;i<b&&i<W;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
+  for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<W;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
   if(r.h){
    g.drawImage(art,690,429,610,201,l,y+14,b-l,90)
    rect(l,y+13,b-l,3,ink)
@@ -278,21 +307,24 @@ function world(){
   g.restore()
  }
  for(let i=1;i<roads.length;i++){
-  const a=roads[i-1],b=roads[i],x=X+a.b-p.x,w=b.a-a.b
+  const a=roads[i-1],b=roads[i],x=X+a.b-viewX,w=b.a-a.b
   if(x>W||x+w<0)continue
   pit(x,w,floor-a.h,floor-b.h)
  }
  if(mode==='ready'){cone(X+104);cone(W-130);cone(W-66)}
- else for(let c of cones){let x=X+c.x-p.x;if(x>-35&&x<W+35)cone(x,c.h)}
- let end=X+finish-p.x
+ else for(let c of cones){let x=X+c.x-viewX;if(x>-35&&x<W+35)cone(x,c.h)}
+ let end=X+finish-viewX
  if(end<W+94)finishMural(end)
 }
 function hud(){
  g.drawImage(art,300,0,195,91,0,0,W,39)
  g.drawImage(art,0,0,295,110,0,0,105,39)
  const part=Math.min(1,p.x/finish),w=W*.31,l=(W-w)*.5-14
+ if(endless)label(Math.floor(p.x/100)+' M   /   BEST '+best+' M',W*.46,25,13)
+ else{
  rect(l,15,w,10,ink);rect(l+2,17,w-4,6,cream);rect(l,15,w*part,10,ink)
  label(Math.floor(part*100)+'%',l+w+7,26,15,ink,'left')
+ }
  if(['ready','pause','won','run'].includes(mode)){
   rect(W-156,9,63,22,ink)
   label('OPTIONS',W-124.5,24,11,cream)
@@ -308,12 +340,15 @@ function hud(){
  if(['ready','won','pause'].includes(mode)){
   g.save();g.translate(W*.6,mode==='ready'?198:169);g.rotate(-.032)
   rect(-115,-44,230,86,ink)
-  label(mode==='ready'?'01 / THE YARD':mode==='won'?'YARD CLEARED':'PAUSED',0,-12,25,cream)
+  label(mode==='ready'?courseTitle:mode==='won'?'LINE CLEARED':'PAUSED',0,-12,25,cream)
   label(mode==='ready'?'TAP TO RIDE':mode==='won'?'TAP TO REPLAY':'TAP TO RESUME',0,15,18,orange)
-  label(mode==='ready'?'TAP TO JUMP   /   HOLD TO REPEAT':'ATTEMPT '+attempt+'    /    BEST '+best+'%',0,33,10,cream)
+  label(mode==='ready'?'TAP TO JUMP   /   HOLD TO REPEAT':courseTitle+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
   g.restore()
+  const by=mode==='ready'?266:237
+  rect(W*.6-82,by-17,164,34,ink)
+  label(customRide?'EDIT LINE':'LEVELS + CREATOR',W*.6,by+5,14,cream)
  }else if(mode==='crash'||(mode==='run'&&timer<.86&&attempt>1)){
-  label('ATTEMPT '+attempt+'   /   BEST '+best+'%',W/2,71,14)
+  label('ATTEMPT '+attempt+'   /   BEST '+best+(endless?' M':'%'),W/2,71,14)
  }
 }
 // A single printed splat expands on impact, then trails wet ink down the wall.
@@ -371,7 +406,7 @@ function update(){
  if(mode==='run'){
   timer+=dt;step(p,held,fx)
   if(p.state!=='run'){
-   mode=p.state==='won'?'exit':p.state;timer=0;held=false;best=Math.max(best,Math.floor(Math.min(1,p.x/finish)*100));save()
+   mode=p.state==='won'?'exit':p.state;timer=0;held=false;best=Math.max(best,endless?Math.floor(p.x/100):Math.floor(Math.min(1,p.x/finish)*100));save()
    if(mode==='crash'){effect('land');dust=[]}
   }
  }else if(mode==='exit'){
@@ -390,7 +425,14 @@ function update(){
 let last=0,acc=0,volume=-1,musicLevel=-1
 function draw(now){
  acc+=Math.min(.08,(now-last)/1000);last=now
- while(acc>=dt){update();acc-=dt}
+ while(acc>=dt){
+  prevX=p.x;prevY=p.y
+  update();acc-=dt
+ }
+ // Render between fixed physics ticks, keeping every foreground layer in phase.
+ const alpha=mode==='run'||mode==='exit'?acc/dt:1
+ viewX=blend(prevX,p.x,alpha)
+ viewY=blend(prevY,p.y,alpha)
  const target=(mode==='run'||mode==='exit')&&p.on&&!muted ? .35 : 0
  if(rolling&&volume!==target){volume=target;rolling.gain.setTargetAtTime(target,ac.currentTime,.012)}
  const level=options.open

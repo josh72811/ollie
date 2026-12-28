@@ -1,10 +1,8 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Ollie • The Yard</title>
 <style>
-*{box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+*{box-sizing:border-box;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 body{margin:0;background:#151413;color:#fff4e3;overflow:hidden;display:grid;place-items:center;height:100dvh;font: bold 14px monospace}
-canvas{display:block;cursor:pointer}aside{display:none;position:absolute;bottom:9%;letter-spacing:2px}
-@media(orientation:portrait){aside{display:block}}
-dialog{padding:0;border:3px solid #151413;background:#fff4e3;color:#151413;box-shadow:6px 6px #151413;width:min(394px,90vw);max-height:94dvh;touch-action:pan-y}
+canvas{display:block;cursor:pointer}dialog{padding:0;border:3px solid #151413;background:#fff4e3;color:#151413;box-shadow:6px 6px #151413;width:min(394px,90vw);max-height:94dvh;touch-action:pan-y}
 dialog::backdrop{background:#100e0bc2}
 dialog *{touch-action:pan-y}
 header,footer,dialog button{display:flex;align-items:center;justify-content:space-between}
@@ -19,8 +17,45 @@ button:focus-visible{outline:3px solid #ef6921;outline-offset:-3px}
 #tracks small{margin-left:auto;font:bold 11px monospace}
 footer{padding:6px 10px}
 #done{background:#151413;color:#fff4e3;transform:rotate(-2deg)}
+
+canvas,dialog{position:fixed;inset:50% auto auto 50%;margin:0;max-height:none;max-width:none;transform:translate(-50%,-50%) rotate(var(--turn,0deg))}
+dialog{width:390px;transform:translate(-50%,-50%) rotate(var(--turn,0deg)) scale(var(--fit,1));overflow:visible}
+#routes{width:552px}
+#routes button{font-size:13px;border:2px solid;justify-content:center;padding:0 10px}
+#routes button:hover,#routes button.active{background:#ff792e;color:#111}
+#routes button:disabled{opacity:.35;pointer-events:none}
+#routes header button{min-height:32px}
+#routes section{padding:10px}
+#routes [hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.grid button{height:62px;align-items:start;flex-direction:column}
+.grid strong{font-size:17px}
+.grid small{font: bold 11px monospace;margin-top:4px}
+#routes .dark{background:#161514;color:#fff4e3;border-color:#161514}
+#routes .hot{background:#ff792e;color:#151413}
+.row{display:flex;gap:5px;align-items:center}
+.row button{flex:1}
+#slots{margin-bottom:8px}
+#strip{background:#e6d8c7;border-block:2px solid;display:flex;align-items:center;gap:5px;height:70px;overflow-x:auto;touch-action:pan-x;scrollbar-width:thin}
+#strip *{touch-action:pan-x}
+#strip button{min-width:49px;flex-direction:column;height:54px;touch-action:pan-x}
+#strip small{font:10px monospace}
+#routes svg{height:21px;width:38px;fill:currentColor}
+#tools button{flex-direction:column;height:52px}
+#hint{font-size:11px;line-height:24px;text-align:center}
+#actions{margin-top:9px}
 </style>
-<canvas aria-label="Ollie. Tap or press Space to jump. Hold to repeat. P to pause. M to mute."></canvas><aside>ROTATE FOR A WIDER VIEW</aside>
+<canvas aria-label="Ollie. Tap or press Space to jump. Hold to repeat. L for levels and creator. P to pause. M to mute."></canvas>
 <dialog aria-label="Music options"><header>OPTIONS <small>SOUNDTRACK</small></header>
 <div id="tracks"></div><footer><button id="cancel">CANCEL</button><button id="done">SAVE &amp; CLOSE</button></footer></dialog>
-<script src="physics.js"></script><script src="game.js"></script></html>
+<dialog id="routes" aria-label="Levels and creator">
+<header><span id="routeTitle">LEVELS</span><button id="back">BACK</button></header>
+<section class="grid" id="levels"></section>
+<section hidden id="editor">
+<div class="row" id="slots"></div>
+<div id="strip"></div>
+<div id="hint" role="status"></div>
+<div class="row" id="tools"></div>
+<div class="row" id="actions"><button id="remove">DELETE</button><button id="spacing">SPACING</button><button id="undo">UNDO</button><button id="testRide" class="hot">RIDE</button></div>
+</section></dialog>
+<script src="physics.js"></script><script src="game.js"></script><script src="routes.js"></script></html>

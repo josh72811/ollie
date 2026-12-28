@@ -26,7 +26,7 @@ jobs:
       - name: Collect game files
         run: |
           mkdir site
-          cp --parents index.html game.js physics.js ride.png ollie-preview.png site/
+          cp --parents index.html game.js physics.js routes.js ride.png ollie-preview.png site/
           cp --parents air.wav land.wav roll.wav takeoffs.wav site/
           cp --parents music/sidewalk-keys.mp3 music/yard-variation.mp3 music/yard-original/yard.mp3 site/
       - uses: actions/upload-pages-artifact@v4
