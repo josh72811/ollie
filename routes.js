@@ -1,6 +1,11 @@
 const el=id=>document.getElementById(id)
 const routes=el('routes'),editor=el('editor'),strip=el('strip')
+let constructionTools=false
 const toolsList={
+ h:['Low beam','M8 0H10V5H28V0H30V5H36V12H2V5H8Z'],
+ r:['Ramp','M0 21L36 3V21Z'],
+ t:['Stairs','M0 17H11V22H0ZM13 10H24V15H13ZM26 3H37V8H26Z'],
+ b:['Release','M0 15H9V21H0ZM10 9H19V15H10ZM20 3H29V9H20ZM30 21L34 11L38 21Z'],
  s:['Cone','M8 20L16 1H21L30 20Z'],
  d:['Double','M1 20L8 2H12L19 20ZM20 20L27 2H31L38 20Z'],
  g:['Gap','M0 10H13V21H0ZM25 10H38V21H25Z'],
@@ -14,7 +19,8 @@ let slot=0,cursor=-1,stored=true
 function heights(tokens){
  let h=0
  for(const t of tokens){
-  if(!/^[sdgpuv][.+-]?$/.test(t))return -1
+  if(typeof t!=='string'||!/^[sdgpuvhtrb][.+-]?$/.test(t))return -1
+  if(h&&'tbr'.includes(t[0]))return -1
   h+=t[0]==='u'?1:t[0]==='v'?-1:0
   if(h<0||h>2)return -1
  }
@@ -50,12 +56,12 @@ function openRoutes(){
  list.hidden=false;list.replaceChildren()
  el('routeTitle').textContent='CHOOSE A LINE'
  levels.forEach((level,i)=>{
-  const key=i?'ollieLevel'+i:'ollieBestV2'
+  const key=i?'ollieV3Level'+i:'ollieYardV3'
   const title='0'+(i+1)+' / '+level.name
-  button(list,'<strong>'+title+'</strong><small>'+level.notes.length+' JUMPS &nbsp; / &nbsp; BEST '+readBest(key)+'%</small>',
+  button(list,'<strong>'+title+'</strong><small>'+level.notes.length+' SECTIONS &nbsp; / &nbsp; BEST '+readBest(key)+'%</small>',
    ()=>useCourse(title,key,level.notes),key===bestKey?'active':'')
  })
- button(list,'<strong>ENDLESS</strong><small>BEST '+readBest('ollieEndless')+' M</small>',()=>useCourse('ENDLESS','ollieEndless',null),'dark')
+ button(list,'<strong>ENDLESS</strong><small>BEST '+readBest('ollieEndlessV3')+' M</small>',()=>useCourse('ENDLESS','ollieEndlessV3',null),'dark')
  button(list,'<strong>LEVEL CREATOR</strong><small>BUILD &amp; RIDE / 3 SLOTS</small>',()=>openEditor(slot),'dark')
  if(!routes.open)routes.showModal()
 }
@@ -79,7 +85,7 @@ function edit(next,index,undo=false){
  drafts[slot]=next;cursor=index
  try{
   localStorage.setItem('ollieDraft'+slot,JSON.stringify(next))
-  if(bestKey==='ollieCustom'+slot){customRide=false;mode='ready';endless=false;bestKey='ollieBestV2';best=readBest(bestKey);courseTitle='01 / THE YARD';loadCourse(levels[0].notes);p=fresh();prevX=prevY=0;dust=[]}
+  if(bestKey==='ollieCustom'+slot){customRide=false;mode='ready';endless=false;bestKey='ollieYardV3';best=readBest(bestKey);courseTitle='01 / THE YARD';loadCourse(levels[0].notes);p=fresh();prevX=prevY=0;dust=[]}
   localStorage.removeItem('ollieCustom'+slot)
   stored=true
  }catch{stored=false}
@@ -99,12 +105,15 @@ function renderEditor(){
  })
  const active=strip.children[cursor+1]
  strip.scrollLeft=active.offsetLeft-strip.offsetLeft-strip.clientWidth/2+25
- for(const k of Object.keys(toolsList)){
+ for(const k of (constructionTools?'hrtb':'sdgpuv')){
   const next=line.slice()
   next.splice(cursor+1,0,k)
   button(el('tools'),icon(k)+toolsList[k][0],()=>edit(next,cursor+1)).disabled=heights(next)<0||line.length>=96
  }
- el('hint').textContent=(stored?'Autosaved here':'Session only')+' / '+(line.length===96?'Line full': 'Tap a tile, then add after it.')+' / '+(heights(line)?'Auto descent at end':'Up to 96 tiles')
+ button(el('tools'),constructionTools?'BASIC':'MORE +',()=>{constructionTools=!constructionTools;renderEditor()},'dark')
+ el('hint').textContent=constructionTools?
+  'Build ramps and stairs at street level. Release adds a cone after the stairs.':
+  (stored?'Autosaved here':'Session only')+' / '+(line.length===96?'Line full': 'Tap a tile, then add after it.')+' / '+(heights(line)?'Auto descent at end':'Up to 96 tiles')
  el('remove').disabled=!selected
  el('spacing').disabled=!selected||selected[0]==='v'||(cursor===line.length-1&&!heights(line))
  el('undo').disabled=!historyBySlot[slot].length

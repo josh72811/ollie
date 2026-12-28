@@ -1,8 +1,8 @@
 const canvas=document.querySelector('canvas'),g=canvas.getContext('2d')
 const H=340,floor=309,ink='#161514',cream='#fff4e6',orange='#fc6907'
 let W,X,scale,p=fresh(),mode='ready',held=false,attempt=1,best=0,timer=0,dust=[],muted=false
-try{best=Number(localStorage.ollieBestV2)||0;muted=localStorage.ollieMuted==='yes'}catch{}
-let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieBestV2',endless=false,customRide=false
+try{best=Number(localStorage.ollieYardV3)||0;muted=localStorage.ollieMuted==='yes'}catch{}
+let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieYardV3',endless=false,customRide=false
 let prevX=0,prevY=0,viewX=0,viewY=0
 function resize(){
  portrait=innerWidth<innerHeight
@@ -195,6 +195,10 @@ const flicks=new Path2D('M-48 -17 Q-66 -28 -69 -25 Q-70 -22 -48 -17 M-49 -13 Q-7
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
 function skater(){
  g.save();g.translate(riderX(),floor-viewY)
+ if(p.on){
+  const slope=ramps.find(r=>viewX>=r.a&&viewX<=r.b)
+  if(slope)g.rotate(-Math.atan(slope.rise/(slope.b-slope.a)))
+ }
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
  if(!p.on && p.t<flight){
   g.fillStyle=ink;g.fill(flicks)
@@ -254,10 +258,7 @@ function brokenEdge(x,y,flip){
  })
  g.restore()
 }
-function pit(x,w,left,right){
- brokenEdge(x,left,1)
- brokenEdge(x+w,right,-1)
-}
+
 function finishMural(x){
  print('finish',x-93,floor-198,196,212,(c,fill,rnd)=>{
   // Worn checkered paint runs down the concrete and onto the curb.
@@ -288,6 +289,77 @@ function finishMural(x){
   }
  })
 }
+// Worn construction stencils share the same fixed grain as the finish mural.
+function rigging(x,y,span){
+ g.save()
+ g.strokeStyle=ink;g.lineWidth=2
+ g.beginPath()
+ for(const side of [-1,1]){
+  g.moveTo(x+side*span,y)
+  g.lineTo(x+side*3,y-56)
+  g.lineTo(x+side*3,36)
+ }
+ g.stroke()
+ print('pulley',x-11,y-78,22,29,(c,fill)=>{
+  fill('M1 0H21V14L14 23H8L1 14Z')
+  fill('M4 3H9L4 11ZM11 3H16L7 16L5 13ZM18 5V12L12 20L9 18Z',cream)
+  c.strokeStyle=ink;c.lineWidth=3
+  c.beginPath();c.arc(11,23,4,0,Math.PI*2);c.stroke()
+ })
+ g.restore()
+}
+function craneBox(x,y,n){
+ rigging(x,y,43)
+ print('cargo'+n,x-54,y-4,108,52,(c,fill)=>{
+  fill('M1 4H107V48H1Z')
+  fill('M5 10H103V44H5Z','#68635b')
+  for(let i=0;i<7;i++){
+   const a=7+i*14
+   c.fillStyle=ink;c.fillRect(a,11,9,31)
+   c.fillStyle=cream;c.fillRect(a,11,2,31)
+  }
+  fill('M0 3H108V7H0ZM0 44H108V49H0Z')
+  fill('M4 4H104V6H4Z M5 46H103V47H5Z',cream)
+  for(const edge of [1,95]){
+   c.fillStyle=ink;c.fillRect(edge,5,12,42)
+   c.fillStyle=cream
+   for(const v of [10,38])c.fillRect(edge+4,v,4,4)
+  }
+  fill('M33 13H75V40H33Z',cream)
+  c.fillStyle=ink;c.font='bold 21px monospace';c.fillText('0'+n,41,34)
+ })
+}
+function lowBeam(x,y){
+ rigging(x,y-41,48)
+ print('beam',x-63,y-47,126,50,(c,fill)=>{
+  fill('M0 3H126V12H121V37H126V47H0V37H5V12H0Z')
+  fill('M4 5H122V7H4Z M5 43H121V45H5Z',cream)
+  c.save();c.beginPath();c.rect(9,13,108,23);c.clip()
+  for(let i=-1;i<7;i++){
+   c.save();c.translate(10+i*20,13)
+   fill('M0 23L13 0H23L10 23Z',orange)
+   c.restore()
+  }
+  c.restore()
+  fill('M29 10H97V39H29Z')
+  c.fillStyle=cream;c.font='italic 900 16px Arial';c.textAlign='center';c.fillText('LOW',63,30)
+  for(const edge of [4,118])for(const v of [8,39]){c.fillStyle=cream;c.fillRect(edge,v,3,3)}
+ })
+}
+function kicker(x,y){
+ print('kicker',x,y-40,162,43,(c,fill)=>{
+  fill('M0 39L160 2V42H0Z')
+  fill('M45 34L157 8V37H45Z',cream)
+  fill('M65 33L102 24L88 34Z M98 34L112 22L127 34Z M120 20L151 13L136 33Z M152 20L152 34H143Z')
+  fill('M2 39L157 3V5L2 41Z',cream)
+ })
+}
+function instruction(x,y,text){
+ print(text,x-47,y-14,94,30,(c,fill)=>{
+  fill('M2 6L93 1L89 6L93 24L0 29L4 22Z')
+  c.rotate(-.05);c.fillStyle=cream;c.textAlign='center';c.font='900 italic 15px Arial';c.fillText(text,46,23)
+ })
+}
 function world(){
  rect(0,0,W,H,cream)
  skyline(viewX);wall(viewX)
@@ -295,6 +367,7 @@ function world(){
  for(let r of roads){
   let l=X+r.a-viewX,b=X+r.b-viewX,y=floor-r.h
   if(b<0||l>W)continue
+  if(r.box){craneBox((l+b)/2,y,r.box);continue}
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
   rect(0,y,W,H,ink)
   for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<W;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
@@ -309,7 +382,20 @@ function world(){
  for(let i=1;i<roads.length;i++){
   const a=roads[i-1],b=roads[i],x=X+a.b-viewX,w=b.a-a.b
   if(x>W||x+w<0)continue
-  pit(x,w,floor-a.h,floor-b.h)
+  if(!a.box)brokenEdge(x,floor-a.h,1)
+  if(!b.box)brokenEdge(x+w,floor-b.h,-1)
+ }
+ for(const r of ramps){
+  const x=X+r.a-viewX
+  if(x>-170&&x<W)kicker(x,floor-r.h)
+ }
+ for(const b of beams){
+  const x=X+b.x-viewX
+  if(x>-70&&x<W+70)lowBeam(x,floor-b.h-128)
+ }
+ for(const sign of signs){
+  const x=X+sign.x-viewX
+  if(x>-55&&x<W+55)instruction(x,floor-sign.h-43,sign.text)
  }
  if(mode==='ready'){cone(X+104);cone(W-130);cone(W-66)}
  else for(let c of cones){let x=X+c.x-viewX;if(x>-35&&x<W+35)cone(x,c.h)}

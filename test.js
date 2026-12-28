@@ -60,3 +60,27 @@ for(const hz of [60,90,120,144]){
  }
 }
 console.log('Display interpolation passed at 60, 90, 120 and 144 Hz')
+
+function trial(pattern,input){
+ engine.loadCourse(engine.phrase(pattern))
+ const p=fresh()
+ let jumps=0
+ while(p.state==='run'){
+  step(p,input(p.x),event=>{if(event==='pop')jumps++})
+ }
+ return {result:p.state,jumps}
+}
+assert.equal(trial('h',()=>false).result,'won')
+assert.equal(trial('h',x=>x>=400).result,'crash')
+assert.deepEqual(trial('r',()=>false),{result:'won',jumps:1})
+assert.deepEqual(trial('t',x=>x>=400&&x<1290),{result:'won',jumps:4})
+assert.equal(trial('t',x=>x>=400&&x<450).result,'crash')
+assert.equal(trial('b',x=>x>=400).result,'crash')
+assert.deepEqual(trial('b',x=>x>=400&&x<1290||x>=1660&&x<1710),{result:'won',jumps:5})
+for(const a of 'sdpgthbr'){
+ for(const b of 'sdpgthbr'){
+  engine.loadCourse(engine.phrase(a+'- '+b))
+  assert.equal(play(0),'won',a+' then '+b)
+ }
+}
+console.log('Crate rebounds, early release, overholding, low beams and auto ramps passed')
