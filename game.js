@@ -1,11 +1,22 @@
-const canvas=document.querySelector('canvas'),g=canvas.getContext('2d')
+const canvas=document.querySelector('canvas'),g=canvas.getContext('2d',{alpha:false})
 const H=340,floor=309,ink='#161514',cream='#fff4e6',orange='#fc6907'
 let W,X,scale,p=fresh(),mode='ready',held=false,attempt=1,best=0,timer=0,dust=[],muted=false
 try{best=Number(localStorage.ollieYardV3)||0;muted=localStorage.ollieMuted==='yes'}catch{}
 let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieYardV3',endless=false,customRide=false
 let prevX=0,prevY=0,viewX=0,viewY=0
+let viewport
 function resize(){
- portrait=innerWidth<innerHeight
+ const w=innerWidth,h=innerHeight
+ if(!w||!h)return
+ const rotated=w<h
+ // Mobile browser bars can resize the visual area mid-tap. Keep the playing
+ // surface anchored until a rotation, a substantial resize, or the next pause.
+ if(viewport&&rotated===portrait){
+  const dx=Math.abs(w-viewport.w),dy=Math.abs(h-viewport.h)
+  if(!dx&&!dy&&viewport.dpr===devicePixelRatio)return
+  if(['run','exit','crash'].includes(mode)&&dx<viewport.w*.18&&dy<viewport.h*.25)return
+ }
+ portrait=rotated
  const width=Math.max(innerWidth,innerHeight),height=Math.min(innerWidth,innerHeight)
  const style=document.documentElement.style
  style.setProperty('--turn',portrait?'90deg':'0deg')
@@ -13,10 +24,13 @@ function resize(){
  W=Math.max(570,Math.min(880,H*width/height))
  X=W*.254
  const css=Math.min(width/W,height/H)
- scale=Math.min(2.5,css*devicePixelRatio)
+ scale=Math.min(2,css*devicePixelRatio)
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
  canvas.style.width=W*css+'px';canvas.style.height=H*css+'px'
- g.setTransform(scale,0,0,scale,0,0)
+ const cw=css*(portrait?H:W),ch=css*(portrait?W:H)
+ viewport={w,h,dpr:devicePixelRatio,left:(w-cw)/2,top:(h-ch)/2,cw,ch}
+ canvas.style.left=w/2+'px';canvas.style.top=h/2+'px'
+ g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
 }
 resize();onresize=resize
 const art=new Image(),ride=new Image()
@@ -85,7 +99,7 @@ document.querySelector('#cancel').onclick=()=>closeOptions(false)
 document.querySelector('#done').onclick=()=>closeOptions(true)
 async function unlock(){
  if(!window.AudioContext)return
- if(ac){ac.resume();return}
+ if(ac){if(ac.state!=='running')ac.resume();return}
  ac=new AudioContext();ac.resume()
  music=ac.createGain();music.gain.value=0;music.connect(ac.destination)
  switchSong(selected)
@@ -129,12 +143,12 @@ function spray(n){
 }
 function fx(k){effect(k);spray(k==='pop'?6:11)}
 function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
-function reset(){quietWind();prevX=prevY=0;if(endless)loadCourse(null);p=fresh();mode='run';held=false;dust=[];timer=0}
-function pause(){if(mode==='run'){quietWind();mode='pause';held=false}else if(mode==='pause')mode='run'}
+function reset(){quietWind();clock(0,false);prevX=prevY=0;if(endless)loadCourse(null);p=fresh();mode='run';held=false;dust=[];timer=0}
+function pause(){if(mode==='run'){quietWind();mode='pause';held=false;resize()}else if(mode==='pause')mode='run'}
 function overLevels(x,y){return ['ready','pause','won'].includes(mode)&&Math.abs(x-W*.6)<91&&Math.abs(y-(mode==='ready'?266:237))<22}
 function press(x,y){
  if(y<48&&x>W-157&&x<=W-92)return
- unlock().catch(()=>{})
+ if(!ac||ac.state!=='running')unlock().catch(()=>{})
  if(y<51&&x>W-92){
   if(x<W-46){muted=!muted;if(muted)quietWind();save()}else pause()
   return
@@ -145,12 +159,21 @@ function press(x,y){
  if(mode==='run'){held=true;p.buffer=bufferTime}
 }
 function coords(e){
- const r=canvas.getBoundingClientRect()
- const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
+ const {left,top,cw,ch}=viewport
+ const u=(e.clientX-left)/cw,v=(e.clientY-top)/ch
  return portrait?[v*W,(1-u)*H]:[u*W,v*H]
 }
+// Keep play taps out of the browser's click, double-tap and pan handling.
+// Leave menu taps alone so the dialog buttons keep their native click events.
+canvas.addEventListener('touchstart',e=>{
+ if(mode!=='run'||!e.cancelable)return
+ const [x,y]=coords(e.changedTouches[0])
+ if(y>=51||x<=W-157)e.preventDefault()
+},{passive:false})
+canvas.addEventListener('contextmenu',e=>e.preventDefault())
 canvas.onpointerdown=e=>{
- canvas.setPointerCapture(e.pointerId)
+ if(!e.isPrimary)return
+ if(e.pointerType!=='touch')canvas.setPointerCapture(e.pointerId)
  press(...coords(e))
 }
 canvas.onclick=e=>{
@@ -160,7 +183,7 @@ canvas.onclick=e=>{
   if(customRide)openEditor(slot);else openRoutes()
  }
 }
-onpointerup=onpointercancel=()=>held=false
+onpointerup=onpointercancel=e=>{if(e.isPrimary)held=false}
 onkeydown=e=>{
  if(e.repeat||options.open||routes.open)return
  if(e.code==='KeyL'){unlock();openRoutes();return}
@@ -509,8 +532,9 @@ function update(){
  if(mode!=='pause')dust=dust.filter(d=>{d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=500*dt;return (d.life-=dt)>0})
 }
 let last=0,acc=0,volume=-1,musicLevel=-1
+const clock=frameClock()
 function draw(now){
- acc+=Math.min(.08,(now-last)/1000);last=now
+ acc+=clock(now-last,mode==='run'||mode==='exit');last=now
  while(acc>=dt){
   prevX=p.x;prevY=p.y
   update();acc-=dt

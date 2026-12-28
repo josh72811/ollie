@@ -84,3 +84,24 @@ for(const a of 'sdpgthbr'){
  }
 }
 console.log('Crate rebounds, early release, overholding, low beams and auto ramps passed')
+
+for(const hz of [60,90,120,144]){
+ const tick=engine.frameClock(),interval=1000/hz
+ let elapsed=0
+ for(let i=0;i<100;i++){
+  const ms=tick(i===20?2*interval:interval,true)*1000
+  assert.ok(ms<=1.31*interval,'missed frame produced a lurch')
+  elapsed+=ms
+ }
+ assert.ok(Math.abs(elapsed-101*interval)<1e-6)
+ assert.equal(tick(0,false),0)
+}
+const tick=engine.frameClock()
+let simulated=0,real=0
+for(let frame=0;frame<300;frame++){
+ const ms=1000/(frame<60||frame>180?120:60)
+ real+=ms
+ simulated+=1000*tick(ms,true)
+}
+assert.ok(Math.abs(real-simulated)<1e-6)
+console.log('Frame pacing recovers dropped frames and refresh-rate changes')

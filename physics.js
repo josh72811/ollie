@@ -100,6 +100,24 @@ function grow(x){
  while(cues.length&&cues[0]<x-900)cues.shift()
 }
 loadCourse(levels[0].notes)
+// Estimate the phone's actual frame interval. Limit isolated stalls and repay
+// the small delay across subsequent frames instead of lurching a full frame.
+function frameClock(){
+ let cadence=0,debt=0
+ return (ms,playing)=>{
+  if(!playing){
+   debt=cadence=0
+   return Math.min(.08,Math.max(0,ms/1000))
+  }
+  if(ms<=0)return 0
+  if(!cadence)cadence=Math.min(ms,1000/60)
+  const elapsed=Math.min(ms+debt,cadence*1.12)
+  cadence+=.16*(Math.min(ms,2*cadence)-cadence)
+  cadence=Math.min(50,cadence)
+  debt=Math.min(40,ms+debt-elapsed)
+  return elapsed/1000
+ }
+}
 function blend(from,to,t){return from+(to-from)*t}
 function fresh(){return {x:0,y:0,t:0,base:0,on:true,buffer:0,state:'run'}}
 function step(p,held,fx=()=>{}){
@@ -144,4 +162,4 @@ function step(p,held,fx=()=>{}){
  if(p.y< -85)p.state='crash'
  if(p.x>=finish)p.state='won'
 }
-if(typeof module!=='undefined')module.exports={beams,ramps,signs,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}
+if(typeof module!=='undefined')module.exports={frameClock,beams,ramps,signs,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}

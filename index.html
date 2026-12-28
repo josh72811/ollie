@@ -1,8 +1,9 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Ollie • The Yard</title>
 <style>
 *{box-sizing:border-box;touch-action:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-body{margin:0;background:#151413;color:#fff4e3;overflow:hidden;display:grid;place-items:center;height:100dvh;font: bold 14px monospace}
-canvas{display:block;cursor:pointer}dialog{padding:0;border:3px solid #151413;background:#fff4e3;color:#151413;box-shadow:6px 6px #151413;width:min(394px,90vw);max-height:94dvh;touch-action:pan-y}
+html,body{overscroll-behavior:none;overflow:hidden;position:fixed;inset:0}
+body{margin:0;background:#151413;color:#fff4e3;overflow:hidden;display:grid;place-items:center;height:100%;font: bold 14px monospace}
+canvas{display:block;cursor:pointer;contain:strict;will-change:transform}dialog{padding:0;border:3px solid #151413;background:#fff4e3;color:#151413;box-shadow:6px 6px #151413;width:min(394px,90vw);max-height:94dvh;touch-action:pan-y}
 dialog::backdrop{background:#100e0bc2}
 dialog *{touch-action:pan-y}
 header,footer,dialog button{display:flex;align-items:center;justify-content:space-between}
