@@ -10,8 +10,9 @@ const toolsList={
 }
 const drafts=[[],[],[]],undoStack=[[],[],[]],offsets=[-120,-120,-120]
 let nextBeamId=1
-let slot=0,sel=-1,gesture=null,stored=true,zoomIndex=1,tool=null
-const zooms=[.28,.4,.47]
+let slot=0,sel=-1,gesture=null,stored=true,zoomIndex=3,tool=null
+const zooms=[.12,.18,.28,.4,.47,.6,.8,1,1.25,1.6]
+const elevations=[0,0,0]
 function minWidth(o){return o.type==='girder'?40:80}
 function resizable(o){return o&&['platform','pit','girder'].includes(o.type)}
 function legacy(line){
@@ -114,7 +115,11 @@ function persist(){
   stored=true
  }catch{stored=false}
 }
-const mapW=644,mapH=164,baseline=146
+const mapW=644,mapH=164,street=146
+function maxElevation(z){return z<=.47?0:floor-(street-22)/z}
+function panHeight(h,z){elevations[slot]=Math.max(0,Math.min(maxElevation(z),h))}
+function groundLine(z){return street+Math.min(elevations[slot],maxElevation(z))*z}
+function handleY(y,height){return (Math.max(0,y)+Math.min(mapH,y+height))/2}
 function mapPoint(e){
  const r=board.getBoundingClientRect()
  const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
@@ -131,6 +136,7 @@ function paintMap(){
  if(editor.hidden||!wall)return
  const items=drafts[slot],map=compileMap(items)
  const z=zooms[zoomIndex],offset=offsets[slot],span=mapW/z
+ const baseline=groundLine(z)
  const current=items[sel]
  const scene=g
  g=pen;g.save()
@@ -145,9 +151,8 @@ function paintMap(){
   for(let i=Math.ceil(offset/100)*100;i<offset+span;i+=100){
    const x=(i-offset)*z
    rect(x,0,.7,mapH,'#16151435')
-   if(i>=0)label(i/100+'m',x+3,12,10,ink,'left')
   }
-  for(let i=0;i<6;i++)rect(0,baseline-i*20*z,mapW,.6,'#16151429')
+  for(let i=0;i<=floor;i+=z<.28?50:20)rect(0,baseline-i*z,mapW,.6,'#16151429')
   g.save();g.translate(0,baseline-floor*z);g.scale(z,z)
   terrain(map.roads,map.beams,map.cones,map.finish,-offset,span)
   cut(ride,rider,306,441,296,382,-offset-43,floor-112,86,112)
@@ -165,11 +170,23 @@ function paintMap(){
     g.strokeStyle=ink;g.lineWidth=4;g.strokeRect(x-2,y-2,w*z+4,h*z+4)
     g.strokeStyle=orange;g.lineWidth=2;g.strokeRect(x-2,y-2,w*z+4,h*z+4)
     if(resizable(o)){
+     const mid=handleY(y,h*z)
      for(const edge of [x,x+w*z]){
-      rect(edge-5,y+h*z/2-9,10,18,ink);rect(edge-2,y+h*z/2-5,4,10,orange)
+      rect(edge-5,mid-9,10,18,ink);rect(edge-2,mid-5,4,10,orange)
      }
     }
    }
+  }
+  // Keep the ruler usable as a pan strip even when a platform fills the view.
+  if(maxElevation(z))rect(0,0,mapW,16,'#fff4e6ed')
+  const step=z<.18?400:z<.4?200:100
+  for(let i=Math.max(0,Math.ceil(offset/step)*step);i<offset+span;i+=step){
+   label(i/100+'m',(i-offset)*z+3,12,10,ink,'left')
+  }
+  if(maxElevation(z)){
+   const thumb=(street-22)/z/floor*(mapH-16)
+   rect(mapW-4,16,4,mapH-16,'#16151438')
+   rect(mapW-4,mapH-thumb-(baseline-street)/z/floor*(mapH-16),4,thumb,ink)
   }
  }finally{pen.restore();g=scene}
  const unstable=items.some(o=>o.type==='wood'&&!map.supports.has(o))
@@ -182,19 +199,23 @@ function paintMap(){
  el('remove').disabled=!current
  el('undo').disabled=!undoStack[slot].length
  el('testRide').disabled=!items.length||missing||unstable
- el('hint').textContent=unstable?'Widen the beam or place the crate fully on one surface.':missing?'Move the red cone onto a solid surface.':
-  (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(canResize?'Width '+(current.w/100).toFixed(2)+'m / Drag ends':current.mount?'On beam':'Drag to move'):'Drag a piece onto the map. Swipe empty space to scroll.')
+ const tip=maxElevation(z)?'Drag empty space or the ruler to pan.':'Drag a piece onto the map. Swipe empty space to scroll.'
+ const hint=unstable?'Widen the beam or place the crate fully on one surface.':missing?'Move the red cone onto a solid surface.':
+  (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(canResize?'Width '+(current.w/100).toFixed(2)+'m / Drag ends':current.mount?'On beam':'Drag to move'):tip)
+ el('hint').textContent=Math.round(z/.4*100)+'% / '+hint
  Array.from(el('slots').children).forEach((b,i)=>b.classList.toggle('active',i===slot))
  for(const b of el('tools').children)b.classList.toggle('active',b.dataset.tool===tool)
 }
 function pick(pos){
  const z=zooms[zoomIndex],list=drafts[slot],map=compileMap(list)
+ if(maxElevation(z)&&pos.y<16)return null
+ const baseline=groundLine(z)
  const x=pos.x/z+offsets[slot],y=(baseline-pos.y)/z
  let hit=null
  for(let i=0;i<list.length;i++){
   const o=list[i],[l,b,w,h]=bounds(o,map)
   const margin=5/z
-  if(i===sel&&resizable(o)&&Math.abs(y-b-h/2)*z<14){
+  if(i===sel&&resizable(o)&&Math.abs(pos.y-handleY(baseline-(b+h)*z,h*z))<14){
    for(const side of [-1,1])if(Math.abs(x-o.x-side*w/2)*z<Math.min(10,w*z*.3))return {i,side}
   }
   if(x<l-margin||x>l+w+margin||y<b-margin||y>b+h+margin)continue
@@ -212,7 +233,7 @@ function begin(e,kind){
  const before=snapshot()
  const newType=kind||(!hit&&tool)
  const startOffset=offsets[slot]
- gesture={id:e.pointerId,pos,start:pos,before,kind:newType,hit,startOffset}
+ gesture={id:e.pointerId,pos,start:pos,before,kind:newType,hit,startOffset,startHeight:elevations[slot]}
  e.currentTarget.setPointerCapture(e.pointerId)
  if(newType){
   const w=toolsList[newType][1]
@@ -241,11 +262,12 @@ function place(pos){
  const dx=(pos.x-start.x)/z
  if(!kind&&!hit){
   offsets[slot]=Math.max(-120,startOffset-dx)
+  panHeight(gesture.startHeight+(pos.y-start.y)/z,z)
   return
  }
  const item=drafts[slot][sel],old=before[sel]
  const x=offsets[slot]+Math.min(mapW,Math.max(0,pos.x))/z
- const y=(baseline-pos.y)/z
+ const y=(groundLine(z)-pos.y)/z
  if(hit?.side){
   const anchor=old.x-hit.side*old.w/2
   const end=Math.max(200,snap(x))
@@ -253,7 +275,7 @@ function place(pos){
   item.x=anchor+hit.side*item.w/2
  }else{
   item.x=Math.max(minX(item.w),snap(kind?x:old.x+dx+offsets[slot]-startOffset))
-  const rise=kind?y:old.h+(start.y-pos.y)/z
+  const rise=kind?y:old.h+(start.y-pos.y)/z+(elevations[slot]-gesture.startHeight)
   if(item.type==='platform'){
    // Leave a small touch target for the ceiling even at maximum zoom.
    item.h=(floor-rise)*z<=5?floor:Math.max(20,snap(rise))
@@ -277,10 +299,12 @@ function edgePan(now){
  if(!gesture||!gesture.scrolling)return
  const pos=gesture.pos
  const dir=pos.x<24?-1:pos.x>mapW-24?1:0
- if(!dir||pos.y<0||pos.y>mapH){gesture.scrolling=false;return}
+ const vertical=gesture.hit?.side||!maxElevation(zooms[zoomIndex])?0:pos.y<18?1:pos.y>mapH-12?-1:0
+ if((!dir&&!vertical)||pos.y<0||pos.y>mapH){gesture.scrolling=false;return}
  const dt=Math.max(0,Math.min(40,now-gesture.last))
  gesture.last=now
  offsets[slot]=Math.max(-120,offsets[slot]+dir*dt*.34/zooms[zoomIndex])
+ panHeight(elevations[slot]+vertical*dt*.2/zooms[zoomIndex],zooms[zoomIndex])
  place(pos);paintMap()
 }
 function move(e){
@@ -288,7 +312,8 @@ function move(e){
  gesture.pos=mapPoint(e)
  if(Math.hypot(gesture.pos.x-gesture.start.x,gesture.pos.y-gesture.start.y)<4)return
  gesture.moved=true
- if(sel>=0&&!gesture.scrolling&&(gesture.pos.x<24||gesture.pos.x>mapW-24)){
+ if(sel>=0&&!gesture.scrolling&&(gesture.pos.x<24||gesture.pos.x>mapW-24||
+    maxElevation(zooms[zoomIndex])&&(gesture.pos.y<18||gesture.pos.y>mapH-12))){
   gesture.scrolling=true;gesture.last=performance.now()
  }
  place(gesture.pos);paintMap()
@@ -299,6 +324,7 @@ function end(e){
  if(e.type==='pointercancel'||(kind&&(pos.y>mapH+5||pos.y< -5))){
   drafts[slot]=before;sel=-1
   offsets[slot]=startOffset
+  elevations[slot]=gesture.startHeight
   tool=!moved&&e.type!=='pointercancel'&&tool!==kind?kind:null
  }else{
   if(moved)place(pos)
@@ -325,9 +351,20 @@ for(const [type,[title,,shape]] of Object.entries(toolsList)){
  b.dataset.tool=type;bindDrag(b,type)
 }
 function zoom(by){
- const center=offsets[slot]+mapW/2/zooms[zoomIndex]
+ if(gesture||!zooms[zoomIndex+by])return
+ const z=zooms[zoomIndex],piece=drafts[slot][sel]
+ let center=offsets[slot]+mapW/2/z
+ let focus=elevations[slot]?(groundLine(z)-mapH/2)/z:0
+ if(piece){
+  const [,b,,h]=bounds(piece,compileMap(drafts[slot]))
+  center=piece.x
+  focus=piece.type==='platform'?b+h:b+h/2
+ }
  zoomIndex+=by
- offsets[slot]=Math.max(-120,center-mapW/2/zooms[zoomIndex])
+ const next=zooms[zoomIndex]
+ for(let i=0;i<elevations.length;i++)elevations[i]=Math.min(elevations[i],maxElevation(next))
+ offsets[slot]=Math.max(-120,center-mapW/2/next)
+ panHeight(focus-(street-mapH/2)/next,next)
  paintMap()
 }
 el('zoomIn').onclick=()=>zoom(1)
