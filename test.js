@@ -51,6 +51,17 @@ while(count<2500){
  assert.ok(roads.length<40&&cues.length<40&&engine.cones.length<60)
 }
 console.log('Endless section generation and trimming passed')
+for(const hz of [30,60,90,120,144]){
+ const paired=engine.frameClock(),period=1000/hz
+ for(let i=0;i<35;i++)paired(period,true)
+ for(const jitter of [.5,-.5,.85,-.85]){
+  const first=paired(period*(1+jitter),true)*1000
+  const second=paired(period*(1-jitter),true)*1000
+  assert.ok(Math.abs(first-period)<=period*.101)
+  assert.ok(Math.abs(second-period)<=period*.101)
+  assert.ok(Math.abs(first+second-2*period)<1e-6)
+ }
+}
 for(const hz of [60,90,120,144]){
  let x=0,old=0,acc=0
  for(let frame=1;frame<500;frame++){

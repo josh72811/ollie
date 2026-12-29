@@ -172,21 +172,26 @@ function loadMap(items){
  finish=map.finish
 }
 loadCourse(levels[0].notes)
-// Estimate the phone's actual frame interval. Limit isolated stalls and repay
-// the small delay across subsequent frames instead of lurching a full frame.
+// A tap can be followed by a short/long pair of animation frames. Filter
+// both halves, carrying signed time so a normal pair still totals two frames.
 function frameClock(){
- let cadence=0,debt=0
+ let cadence=0,debt=0,trend=0
  return (ms,playing)=>{
   if(!playing){
-   debt=cadence=0
+   debt=cadence=trend=0
    return Math.min(.08,Math.max(0,ms/1000))
   }
   if(ms<=0)return 0
   if(!cadence)cadence=Math.min(ms,1000/60)
-  const elapsed=Math.min(ms+debt,cadence*1.12)
-  cadence+=.16*(Math.min(ms,2*cadence)-cadence)
-  cadence=Math.min(50,cadence)
-  debt=Math.min(40,ms+debt-elapsed)
+  const direction=ms<cadence*.8?-1:ms>cadence*1.2?1:0
+  trend=direction*trend>0?trend+direction:direction
+  // Switch quickly when the display actually changes refresh rate.
+  if(Math.abs(trend)>=3){
+   cadence=Math.min(ms,50)
+   trend=0
+  }else if(!direction)cadence+=.1*(ms-cadence)
+  const elapsed=Math.max(cadence*.9,Math.min(ms+debt,cadence*1.1))
+  debt=Math.max(-40,Math.min(40,ms+debt-elapsed))
   return elapsed/1000
  }
 }

@@ -113,18 +113,30 @@ async function unlock(){
   if(k==='roll'){
    let s=ac.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=2.99;s.loopEnd=4.66
    rolling=ac.createGain();rolling.gain.value=0;s.connect(rolling).connect(ac.destination);s.start(0,3.1)
-  }
+  }else prepareSample(k)
  }
 }
 const pops=[.192,1.952,3.962]
 let previousPop=-1,wind
-function sample(key,offset,length,rate,level){
- if(!buffers[key]||muted)return
+// Build one-shot voices after decoding or playback, outside the jump frame.
+const voices={}
+function prepareSample(key){
  const source=ac.createBufferSource(),gain=ac.createGain()
  source.buffer=buffers[key]
+ source.connect(gain).connect(ac.destination)
+ source.onended=()=>{
+  source.disconnect();gain.disconnect()
+  if(!voices[key])prepareSample(key)
+ }
+ voices[key]={source,gain}
+}
+function sample(key,offset,length,rate,level){
+ if(!buffers[key]||muted)return
+ if(!voices[key])prepareSample(key)
+ const {source,gain}=voices[key]
+ voices[key]=null
  source.playbackRate.value=rate
  gain.gain.value=level
- source.connect(gain).connect(ac.destination)
  source.start(0,offset,length)
  return gain
 }
@@ -173,20 +185,16 @@ function coords(e){
  const u=(e.clientX-left)/cw,v=(e.clientY-top)/ch
  return portrait?[v*W,(1-u)*H]:[u*W,v*H]
 }
-// Keep play taps out of the browser's click, double-tap and pan handling.
-// Leave menu taps alone so the dialog buttons keep their native click events.
-canvas.addEventListener('touchstart',e=>{
- if(mode!=='run'||!e.cancelable)return
- const [x,y]=coords(e.changedTouches[0])
- if(y>=51||x<=W-51)e.preventDefault()
-},{passive:false})
+// CSS touch-action already disables browser gestures. Avoid a second,
+// scroll-blocking touchstart handler on every gameplay tap.
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
-canvas.onpointerdown=e=>{
+canvas.addEventListener('pointerdown',e=>{
  if(!e.isPrimary)return
  if(e.pointerType!=='touch')canvas.setPointerCapture(e.pointerId)
  press(...coords(e))
-}
+},{passive:true})
 canvas.onclick=e=>{
+ if(mode==='run'||mode==='exit'||mode==='crash')return
  const [x,y]=coords(e)
  const action=pauseAction(x,y)
  if(action==='options'){openOptions();return}
@@ -227,14 +235,17 @@ function cut(img,path,sx,sy,sw,sh,x,y,w,h){
 const rider=new Path2D('M307 648 Q304 618 342 575 L375 540 Q366 490 451 496 Q462 433 525 441 Q568 447 581 502 L600 516 575 540 551 572 507 585 532 594 Q588 584 564 668 L547 712 571 748 Q605 733 602 760 L555 789 Q554 826 528 823 Q502 824 500 792 L401 792 Q397 825 376 823 Q351 822 351 790 Q299 779 306 749 L349 749 352 731 Q307 719 307 648Z')
 const hazard=new Path2D('M608 869 L611 844 625 842 674 672 Q681 660 711 669 L778 843 794 846 797 869 Z')
 const flicks=new Path2D('M-48 -17 Q-66 -28 -69 -25 Q-70 -22 -48 -17 M-49 -13 Q-72 -16 -72 -12 Q-71 -9 -49 -13 M-48 -9 Q-67 -5 -65 -2 Q-63 1 -48 -9')
+const jumpMarks=document.createElement('canvas')
+jumpMarks.width=84;jumpMarks.height=96
+const marks=jumpMarks.getContext('2d')
+marks.setTransform(3,0,0,3,74*3,30*3)
+marks.fillStyle=ink;marks.fill(flicks)
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
 function skater(){
  g.save();g.translate(riderX(),floor-viewY)
 
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
- if(!p.on && p.t<flight){
-  g.fillStyle=ink;g.fill(flicks)
- }
+ if(!p.on&&p.t<flight)g.drawImage(jumpMarks,-74,-30,28,32)
  g.restore()
 }
 function cone(x,h=0){cut(art,hazard,608,666,189,203,x-29,floor-h-62,58,62)}
@@ -445,7 +456,7 @@ function world(){
 function warmArtwork(){
  g.save()
  g.beginPath();g.rect(0,0,0,0);g.clip()
- cone(0);skater();brokenEdge(0,0,1);suspendedBeam(0,0,126);woodenCrate(0,0,crateSize)
+ cone(0);skater();g.drawImage(jumpMarks,0,0);brokenEdge(0,0,1);suspendedBeam(0,0,126);woodenCrate(0,0,crateSize)
  finishMural(0);crashPrint()
  g.restore()
 }
