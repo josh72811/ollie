@@ -49,7 +49,7 @@ for(let i=0;i<3;i++){
 }
 if(motion){
  courseTitle='MOTION TEST';bestKey='ollieMotion';best=0
- loadMap([]);finish=1e8
+ loadMap([]);finish=1e8;roads[0].b=finish+1200
 }else loadCourse(levels[0].notes)
 function readBest(key){
  try{return Number(localStorage[key])||0}catch{return 0}

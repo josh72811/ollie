@@ -19,7 +19,11 @@ With Node.js and npm installed, run `npm start` and open [the local game](http:/
 
 ## Phone motion check
 
-Open the [motion test](https://josh72811.github.io/ollie/?motion) on a phone. Tap to ride on a clear road, try several individual jumps and a held jump, then pause. The report counts jumps and canvas layout changes during play. It measures the last 1,800 animation intervals and flags gaps longer than 1.5 times the median. These timings measure browser callbacks, which can differ from frames presented on the screen. Reload to start a fresh check. Measurements stay on the device.
+Open the [motion test](https://josh72811.github.io/ollie/?motion) on a phone. Tap to ride on a clear road, try several individual jumps and a held jump, then pause. **Layers** means the browser animates the sky, wall, ground and rider independently of JavaScript callbacks. **Canvas** identifies the fallback renderer. For a direct comparison, [force the canvas renderer](https://josh72811.github.io/ollie/?motion&canvas).
+
+The report counts jumps and canvas layout changes during play. It measures the last 1,800 animation intervals and flags gaps longer than 1.5 times the median. A late callback can occur while the layers continue scrolling. Reload to start a fresh check. Measurements stay on the device.
+
+With Playwright and its WebKit browser installed, run `npm run build` then `node test-motion.cjs` to compare screenshots while the game callback is deliberately held. Pass the live game URL as an argument to test the published version.
 
 ## Publish
 

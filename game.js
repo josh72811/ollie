@@ -9,15 +9,15 @@ let viewport,idleFrame,touchScreen=navigator.maxTouchPoints>0
 // Optional local phone check. Sample callback gaps without reading canvas
 // pixels or updating the DOM while riding. Only summarize on pause.
 const motion=new URLSearchParams(location.search).has('motion')?
- {intervals:new Float32Array(1800),frames:0,jumps:0,resizes:0,previous:0}:null
+ {intervals:new Float32Array(1800),frames:0,jumps:0,resizes:0,previous:0,renderer:''}:null
 function motionReport(){
  const times=motion.intervals.slice(0,Math.min(motion.frames,motion.intervals.length)).sort()
  if(!times.length)return
  const typical=times[Math.floor(times.length/2)]
  const slow=times.filter(ms=>ms>typical*1.5).length
  rect(W/2-175,38,350,52,ink)
- label(motion.jumps+' JUMPS   /   '+motion.resizes+' RESIZES   /   '+Math.round(1000/typical)+' FPS MEDIAN',W/2,59,12,cream)
- label(slow+' LONG FRAMES OF '+times.length+'   /   '+Math.round(times.at(-1))+' MS MAX GAP',W/2,78,12,orange)
+ label(motion.renderer+'   /   '+motion.jumps+' JUMPS   /   '+motion.resizes+' RESIZES',W/2,59,12,cream)
+ label(slow+' LATE CALLBACKS OF '+times.length+'   /   '+Math.round(times.at(-1))+' MS MAX GAP',W/2,78,12,orange)
 }
 function resetTransform(){
  g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
@@ -48,10 +48,10 @@ function resize(){
  const pixelsW=Math.round(W*scale),pixelsH=Math.round(H*scale)
  if(canvas.width!==pixelsW)canvas.width=pixelsW
  if(canvas.height!==pixelsH)canvas.height=pixelsH
- canvas.style.width=W*css+'px';canvas.style.height=H*css+'px'
+ stage.style.width=W*css+'px';stage.style.height=H*css+'px'
  const cw=css*(portrait?H:W),ch=css*(portrait?W:H)
- viewport={w,h,dpr:devicePixelRatio,left:(w-cw)/2,top:(h-ch)/2,cw,ch}
- canvas.style.left=w/2+'px';canvas.style.top=h/2+'px'
+ viewport={w,h,css,dpr:devicePixelRatio,left:(w-cw)/2,top:(h-ch)/2,cw,ch}
+ stage.style.left=w/2+'px';stage.style.top=h/2+'px'
  resetTransform()
 }
 resize();onresize=resize
@@ -182,6 +182,7 @@ function fx(k){
 }
 function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
 function reset(){
+ layers.stop()
  quietWind();clock(0,false);acc=0;prevX=prevY=viewX=riderLift=0
  if(endless)loadCourse(null)
  p=fresh();mode='run';held=false;dust=[];timer=0
@@ -271,13 +272,14 @@ const marks=jumpMarks.getContext('2d')
 marks.setTransform(3,0,0,3,74*3,30*3)
 marks.fillStyle=ink;marks.fill(flicks)
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
-function skater(){
- g.save();g.translate(riderX(),floor-riderLift)
-
+function drawRider(x,y,marksVisible){
+ g.save();g.translate(x,y)
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
- if(!p.on&&p.t<flight)g.drawImage(jumpMarks,-74,-30,28,32)
+ if(marksVisible)g.drawImage(jumpMarks,-74,-30,28,32)
  g.restore()
 }
+function skater(){drawRider(riderX(),floor-riderLift,!p.on&&p.t<flight)}
+function drawDust(){for(const d of dust)rect(d.x,d.y,d.r,d.r,ink)}
 function cone(x,h=0){cut(art,hazard,608,666,189,203,x-29,floor-h-62,58,62)}
 // Compose the entire two-panel repeat once, including the cover over the mirrored tag.
 function backdrop(sx,sy,sw,sh,y,h,rate,cover=false){
@@ -299,12 +301,13 @@ function backdrop(sx,sy,sw,sh,y,h,rate,cover=false){
  ctx.restore()
  if(cover)ctx.drawImage(art,744,413,416,247,sw,72,416,248)
  const width=2*sw*h/(sh+sky), drawHeight=cover?H-y:h
- return distance=>{
+ const draw=distance=>{
   const offset=(distance*rate)%width
   for(let x=-offset;x<W;x+=width){
    g.drawImage(strip,x,y,width+.5,drawHeight+.5)
   }
  }
+ return Object.assign(draw,{strip,width,y,height:drawHeight,rate})
 }
 let skyline,wall
 // Print once at high resolution so the grain stays attached to the scenery.
@@ -604,7 +607,11 @@ function draw(now){
   motion.previous=mode==='run'?now:0
  }
  if(routes.open)edgePan(now)
- const elapsed=clock(now-last,mode==='run'||mode==='exit')
+ // The scrolling transforms continue during a late callback. Advance every
+ // missed physics tick on the same timeline instead of slowing the camera.
+ const delta=now-last
+ if(mode!=='run'||delta>1000)layers.stop()
+ const elapsed=layers.active?Math.max(0,delta)/1000:clock(delta,mode==='run'||mode==='exit')
  last=now
  if(mode!=='pause'&&mode!=='ready'&&mode!=='won')acc+=elapsed
  while(acc>=dt){
@@ -626,6 +633,12 @@ function draw(now){
  if(music&&musicLevel!==level){
   musicLevel=level;music.gain.setTargetAtTime(level,ac.currentTime,.04)
  }
+ if(mode==='run'){
+  const animated=layers.render(now)
+  if(motion)motion.renderer=animated?'LAYERS':'CANVAS'
+  if(animated){idleFrame=null;return}
+ }
+ layers.stop()
  // Avoid redrawing an unchanged full-screen texture behind menus and idle screens.
  const idle=mode==='ready'||mode==='pause'||mode==='won'
  const key=idle?[mode,muted,best,attempt,courseTitle,canvas.width,canvas.height].join('|'):null
@@ -635,7 +648,7 @@ function draw(now){
  world(viewX)
  g.save()
  if(mode==='crash')crashPrint();else if(mode!=='won')skater()
- for(let d of dust)rect(d.x,d.y,d.r,d.r,ink)
+ drawDust()
  g.restore()
  hud()
 }
