@@ -17,6 +17,10 @@ With Node.js and npm installed, run `npm start` and open [the local game](http:/
 - `npm test` checks jump timing, collisions and level completion.
 - `npm run build` generates a self-contained `Ollie.html` for offline play.
 
+## Phone motion check
+
+Open the [motion test](https://josh72811.github.io/ollie/?motion) on a phone. Tap to ride on a clear road, try several individual jumps and a held jump, then pause. The report counts jumps and canvas layout changes during play. It measures the last 1,800 animation intervals and flags gaps longer than 1.5 times the median. These timings measure browser callbacks, which can differ from frames presented on the screen. Reload to start a fresh check. Measurements stay on the device.
+
 ## Publish
 
 Commit changes to `main`, then run `npm run deploy`. This pushes committed changes to `origin/main`. Each new push runs the [Pages workflow](https://github.com/josh72811/ollie/actions/workflows/pages.yml), which tests the game and publishes the runtime files. To publish the same commit again, use **Run workflow**.

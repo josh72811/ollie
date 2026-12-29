@@ -4,20 +4,37 @@ const H=340,floor=309,ink='#161514',cream='#fff4e6',orange='#fc6907'
 let W,X,scale,p=fresh(),mode='ready',held=false,attempt=1,best=0,timer=0,dust=[],muted=false
 try{best=Number(localStorage.ollieYardV3)||0;muted=localStorage.ollieMuted==='yes'}catch{}
 let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieYardV3',endless=false,customRide=false
-let prevX=0,prevY=0,viewX=0,viewY=0
-let viewport,idleFrame
+let prevX=0,prevY=0,viewX=0,riderLift=0
+let viewport,idleFrame,touchScreen=navigator.maxTouchPoints>0
+// Optional local phone check. Sample callback gaps without reading canvas
+// pixels or updating the DOM while riding. Only summarize on pause.
+const motion=new URLSearchParams(location.search).has('motion')?
+ {intervals:new Float32Array(1800),frames:0,jumps:0,resizes:0,previous:0}:null
+function motionReport(){
+ const times=motion.intervals.slice(0,Math.min(motion.frames,motion.intervals.length)).sort()
+ if(!times.length)return
+ const typical=times[Math.floor(times.length/2)]
+ const slow=times.filter(ms=>ms>typical*1.5).length
+ rect(W/2-175,38,350,52,ink)
+ label(motion.jumps+' JUMPS   /   '+motion.resizes+' RESIZES   /   '+Math.round(1000/typical)+' FPS MEDIAN',W/2,59,12,cream)
+ label(slow+' LONG FRAMES OF '+times.length+'   /   '+Math.round(times.at(-1))+' MS MAX GAP',W/2,78,12,orange)
+}
+function resetTransform(){
+ g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
+}
 function resize(){
  const w=innerWidth,h=innerHeight
  if(!w||!h)return
  const rotated=w<h
- // Mobile browser bars can resize the visual area mid-tap. Keep the playing
- // surface anchored until a rotation, a substantial resize, or the next pause.
+ // Safari can change the viewport when its toolbars move. On touch screens
+ // keep the same backing store and screen origin through the entire ride.
  if(viewport&&rotated===portrait){
   const dx=Math.abs(w-viewport.w),dy=Math.abs(h-viewport.h)
   if(!dx&&!dy&&viewport.dpr===devicePixelRatio)return
-  if(['run','exit','crash'].includes(mode)&&dx<viewport.w*.18&&dy<viewport.h*.25)return
+  if(['run','exit','crash'].includes(mode)&&(touchScreen||!dx))return
  }
  idleFrame=null
+ if(motion&&mode==='run')motion.resizes++
  portrait=rotated
  const width=Math.max(innerWidth,innerHeight),height=Math.min(innerWidth,innerHeight)
  const style=document.documentElement.style
@@ -28,12 +45,14 @@ function resize(){
  X=W*.254
  const css=Math.min(width/W,height/H)
  scale=Math.min(1.6,css*devicePixelRatio)
- canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
+ const pixelsW=Math.round(W*scale),pixelsH=Math.round(H*scale)
+ if(canvas.width!==pixelsW)canvas.width=pixelsW
+ if(canvas.height!==pixelsH)canvas.height=pixelsH
  canvas.style.width=W*css+'px';canvas.style.height=H*css+'px'
  const cw=css*(portrait?H:W),ch=css*(portrait?W:H)
  viewport={w,h,dpr:devicePixelRatio,left:(w-cw)/2,top:(h-ch)/2,cw,ch}
  canvas.style.left=w/2+'px';canvas.style.top=h/2+'px'
- g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
+ resetTransform()
 }
 resize();onresize=resize
 const art=new Image(),ride=new Image()
@@ -157,10 +176,20 @@ function effect(k){
 function spray(n){
  for(let i=0;i<n;i++)dust.push({x:riderX()+Math.random()*70-36,y:floor-p.y-6,vx:Math.random()*170-210,vy:-Math.random()*120,r:Math.random()*2+.4,life:.15+Math.random()*.23})
 }
-function fx(k){effect(k);spray(k==='pop'?6:11)}
+function fx(k){
+ if(motion&&k==='pop')motion.jumps++
+ effect(k);spray(k==='pop'?6:11)
+}
 function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
-function reset(){quietWind();clock(0,false);prevX=prevY=0;if(endless)loadCourse(null);p=fresh();mode='run';held=false;dust=[];timer=0}
-function pause(){if(mode==='run'){quietWind();mode='pause';held=false;resize()}else if(mode==='pause')mode='run'}
+function reset(){
+ quietWind();clock(0,false);acc=0;prevX=prevY=viewX=riderLift=0
+ if(endless)loadCourse(null)
+ p=fresh();mode='run';held=false;dust=[];timer=0
+}
+function pause(){
+ if(mode==='run'){quietWind();mode='pause';held=false;resize()}
+ else if(mode==='pause'){last=performance.now();mode='run'}
+}
 function overLevels(x,y){return ['ready','pause','won'].includes(mode)&&Math.abs(x-W*.6)<91&&Math.abs(y-(mode==='ready'?266:237))<22}
 function pauseAction(x,y){
  if(mode!=='pause'||Math.abs(y-281)>19||Math.abs(x-W*.6)>103)return null
@@ -190,7 +219,8 @@ function coords(e){
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
 canvas.addEventListener('pointerdown',e=>{
  if(!e.isPrimary)return
- if(e.pointerType!=='touch')canvas.setPointerCapture(e.pointerId)
+ if(e.pointerType==='touch')touchScreen=true
+ else canvas.setPointerCapture(e.pointerId)
  press(...coords(e))
 },{passive:true})
 canvas.onclick=e=>{
@@ -242,7 +272,7 @@ marks.setTransform(3,0,0,3,74*3,30*3)
 marks.fillStyle=ink;marks.fill(flicks)
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
 function skater(){
- g.save();g.translate(riderX(),floor-viewY)
+ g.save();g.translate(riderX(),floor-riderLift)
 
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
  if(!p.on&&p.t<flight)g.drawImage(jumpMarks,-74,-30,28,32)
@@ -448,9 +478,10 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  let end=origin+finish
  if(end<width+94)finishMural(end)
 }
-function world(){
- skyline(viewX);wall(viewX)
- terrain(roads,beams,cones,finish,X-viewX,W,mode==='ready')
+function world(distance){
+ // One horizontal coordinate drives every layer. The rider alone moves vertically.
+ skyline(distance);wall(distance)
+ terrain(roads,beams,cones,finish,X-distance,W,mode==='ready')
 }
 // Generate the high-grain stencils once before play, never on an approach.
 function warmArtwork(){
@@ -479,6 +510,7 @@ function hud(){
   rect(W*.6-82,by-17,164,34,ink)
   label(customRide?'EDIT LINE':'LEVELS + CREATOR',W*.6,by+5,14,cream)
   if(mode==='pause'){
+   if(motion)motionReport()
    const mid=W*.6
    rect(mid-103,264,99,34,ink);rect(mid+4,264,99,34,ink)
    label(muted?'SOUND OFF':'SOUND ON',mid-53,286,13,cream)
@@ -564,15 +596,28 @@ function update(){
 let last=0,acc=0,volume=-1,musicLevel=-1
 const clock=frameClock()
 function draw(now){
- acc+=clock(now-last,mode==='run'||mode==='exit');last=now
- while(acc>=dt){
-  prevX=p.x;prevY=p.y
-  update();acc-=dt
+ requestAnimationFrame(draw)
+ if(motion){
+  if(mode==='run'&&motion.previous&&now>motion.previous){
+   motion.intervals[motion.frames++%motion.intervals.length]=now-motion.previous
+  }
+  motion.previous=mode==='run'?now:0
  }
- // Render between fixed physics ticks, keeping every foreground layer in phase.
- const alpha=mode==='run'||mode==='exit'?acc/dt:1
- viewX=blend(prevX,p.x,alpha)
- viewY=blend(prevY,p.y,alpha)
+ if(routes.open)edgePan(now)
+ const elapsed=clock(now-last,mode==='run'||mode==='exit')
+ last=now
+ if(mode!=='pause'&&mode!=='ready'&&mode!=='won')acc+=elapsed
+ while(acc>=dt){
+  acc-=dt
+  prevX=p.x;prevY=p.y
+  update()
+ }
+ // Freeze the interpolated frame on pause, including its fractional tick.
+ if(mode!=='pause'){
+  const alpha=mode==='run'||mode==='exit'?acc/dt:1
+  viewX=blend(prevX,p.x,alpha)
+  riderLift=blend(prevY,p.y,alpha)
+ }
  const target=(mode==='run'||mode==='exit')&&p.on&&!muted ? .35 : 0
  if(rolling&&volume!==target){volume=target;rolling.gain.setTargetAtTime(target,ac.currentTime,.012)}
  const level=options.open
@@ -584,16 +629,21 @@ function draw(now){
  // Avoid redrawing an unchanged full-screen texture behind menus and idle screens.
  const idle=mode==='ready'||mode==='pause'||mode==='won'
  const key=idle?[mode,muted,best,attempt,courseTitle,canvas.width,canvas.height].join('|'):null
- if(routes.open||options.open||(idle&&idleFrame===key)){requestAnimationFrame(draw);return}
+ if(routes.open||options.open||(idle&&idleFrame===key))return
  idleFrame=key
- world()
+ resetTransform()
+ world(viewX)
+ g.save()
  if(mode==='crash')crashPrint();else if(mode!=='won')skater()
  for(let d of dust)rect(d.x,d.y,d.r,d.r,ink)
- hud();requestAnimationFrame(draw)
+ g.restore()
+ hud()
 }
-Promise.all([art.decode(),ride.decode()]).then(()=>{
+// The editor shares this loop, so wait for its script as well as the art.
+const scriptsReady=new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+Promise.all([art.decode(),ride.decode(),scriptsReady]).then(()=>{
  skyline=backdrop(0,111,1672,227,0,115,.13)
  wall=backdrop(650,341,1022,320,115,194,.48,true)
  warmArtwork()
- requestAnimationFrame(draw)
+ draw(performance.now())
 })

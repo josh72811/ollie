@@ -46,7 +46,10 @@ for(let i=0;i<3;i++){
   }
  }catch{stored=false}
 }
-loadCourse(levels[0].notes)
+if(motion){
+ courseTitle='MOTION TEST';bestKey='ollieMotion';best=0
+ loadMap([]);finish=1e8
+}else loadCourse(levels[0].notes)
 function readBest(key){
  try{return Number(localStorage[key])||0}catch{return 0}
 }
@@ -279,7 +282,6 @@ function edgePan(now){
  gesture.last=now
  offsets[slot]=Math.max(-120,offsets[slot]+dir*dt*.34/zooms[zoomIndex])
  place(pos);paintMap()
- requestAnimationFrame(edgePan)
 }
 function move(e){
  if(gesture?.id!==e.pointerId)return
@@ -287,7 +289,7 @@ function move(e){
  if(Math.hypot(gesture.pos.x-gesture.start.x,gesture.pos.y-gesture.start.y)<4)return
  gesture.moved=true
  if(sel>=0&&!gesture.scrolling&&(gesture.pos.x<24||gesture.pos.x>mapW-24)){
-  gesture.scrolling=true;gesture.last=performance.now();requestAnimationFrame(edgePan)
+  gesture.scrolling=true;gesture.last=performance.now()
  }
  place(gesture.pos);paintMap()
 }

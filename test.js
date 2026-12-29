@@ -116,6 +116,26 @@ for(let frame=0;frame<300;frame++){
 assert.ok(Math.abs(real-simulated)<1e-6)
 console.log('Frame pacing recovers dropped frames and refresh-rate changes')
 
+// Compare the horizontal camera path for a held jump and a roll on the
+// same road, including short/long tap intervals and a missed callback.
+engine.loadMap([{type:'platform',x:12000,w:200,h:40}])
+for(const hz of [30,60,90,120]){
+ const roll=fresh(),jump=fresh(),clock=engine.frameClock()
+ let acc=0,landings=0
+ for(let frame=0;frame<hz*4;frame++){
+  const ratio=[.5,1.5,1,1,2][frame%hz]??1
+  acc+=clock(ratio*1000/hz,true)
+  while(acc>=dt){
+   acc-=dt
+   step(roll,false)
+   step(jump,true,k=>{if(k==='land')landings++})
+   assert.equal(jump.x,roll.x)
+  }
+ }
+ assert.ok(landings>=5)
+}
+console.log('Jump and landing effects preserve horizontal travel')
+
 const construction=[
  {type:'pit',x:700,w:650,h:0},
  {type:'crate',x:570,w:104,h:20},
