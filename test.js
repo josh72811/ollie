@@ -152,7 +152,11 @@ console.log('Custom terrain, crate chain, platform collisions and cone support p
 assert.deepEqual(trial('w',x=>x>=400&&x<700),{result:'won',jumps:2})
 assert.equal(trial('w',()=>false).result,'crash')
 assert.equal(trial('w',x=>x>=400&&x<450).result,'crash')
-engine.loadMap([{type:'wood',x:640,w:78,h:0}])
+const oldCrate=engine.upgradePiece({type:'wood',x:640,w:78,h:0})
+assert.equal(oldCrate.w,64)
+engine.loadMap([oldCrate])
+const crateSpan=roads.find(r=>r.wood)
+assert.equal(crateSpan.b-crateSpan.a,crateSpan.h)
 const crateRide=fresh()
 let landed=false
 while(crateRide.state==='run'){
@@ -165,7 +169,7 @@ console.log('Wooden crate landing and rebound passed')
 
 const loadedBeam=[
  {type:'girder',id:1,x:600,w:300,h:180},
- {type:'wood',mount:1,x:530,w:78,h:0},
+ {type:'wood',mount:1,x:530,w:64,h:0},
  {type:'cone',mount:1,x:680,w:58,h:0}
 ]
 const underpass=engine.compileMap(loadedBeam)

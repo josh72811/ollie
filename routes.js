@@ -3,7 +3,7 @@ const routes=el('routes'),editor=el('editor'),board=el('map')
 const pen=board.getContext('2d')
 const toolsList={
  cone:['Cone',58,'M6 21L15 1H21L30 21Z'],
- wood:['Crate',78,'M6 1H32V21H6ZM10 4L19 10L28 4ZM10 18H28L19 12ZM9 6V16L16 11ZM29 6L22 11L29 16Z'],
+ wood:['Crate',crateSize,'M9 1H29V21H9ZM12 5V17H15V5ZM17 5V17H21V5ZM23 5V17H26V5Z'],
  platform:['Platform',200,'M1 7H37V12H1ZM4 14H34V22H4Z'],
  pit:['Pit',220,'M0 7H10V21H0ZM28 7H38V21H28Z'],
  girder:['Beam',126,'M7 0H10V6H28V0H31V6H37V14H1V6H7Z']
@@ -121,7 +121,7 @@ function bounds(o,map){
  const left=o.x-o.w/2
  if(o.type==='pit')return [left,-43,o.w,52]
  if(o.type==='girder')return [left,o.h-beamDepth,o.w,beamDepth]
- if(o.type==='wood'||o.type==='cone')return [left,map.supports.get(o)??o.h,o.w,o.type==='wood'?64:62]
+ if(o.type==='wood'||o.type==='cone')return [left,map.supports.get(o)??o.h,o.w,o.type==='wood'?crateSize:62]
  return [left,0,o.w,o.h]
 }
 function paintMap(){
@@ -251,7 +251,10 @@ function place(pos){
  }else{
   item.x=Math.max(minX(item.w),snap(kind?x:old.x+dx+offsets[slot]-startOffset))
   const rise=kind?y:old.h+(start.y-pos.y)/z
-  if(item.type==='platform')item.h=Math.min(90,Math.max(20,snap(rise)))
+  if(item.type==='platform'){
+   // Leave a small touch target for the ceiling even at maximum zoom.
+   item.h=(floor-rise)*z<=5?floor:Math.max(20,snap(rise))
+  }
   if(item.type==='girder')item.h=Math.min(floor,Math.max(floor-H+beamDepth,Math.round(rise+(kind?beamDepth/2:0))))
   if(item.type==='wood'||item.type==='cone'){
    // Aim at the beam or just above it. A drop below the beam targets the street.

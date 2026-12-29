@@ -1,5 +1,5 @@
 const speed=400, flight=.7, peak=101, cones=[], roads=[], cues=[], beams=[]
-const beamDepth=44, riderHeight=112
+const crateSize=64, beamDepth=44, riderHeight=112
 const dt=1/120, bufferTime=.05
 let start,height,mark,finish,random,chunk
 // One symbol per obstacle or construction sequence. The suffix selects the run-up to the next jump.
@@ -28,12 +28,12 @@ function construction(kind,spacing){
  // Land on a solid crate, then jump the gap beyond it.
  if(kind==='wood'){
   const launch=mark-140
-  const center=launch+landingDistance(64)
-  roads.push({a:start,b:center-39,h:height})
-  roads.push({a:center-39,b:center+39,h:height+64,wood:true})
+  const center=launch+landingDistance(crateSize)
+  roads.push({a:start,b:center-crateSize/2,h:height})
+  roads.push({a:center-crateSize/2,b:center+crateSize/2,h:height+crateSize,wood:true})
   cues.push(launch,center)
   start=center+248
-  mark=center+landingDistance(-64)+spacing-140
+  mark=center+landingDistance(-crateSize)+spacing-140
   return
  }
  // Three crane loads over a single open pit. Land on each before rebounding.
@@ -103,6 +103,7 @@ function grow(x){
 // The editor and game share the exact same terrain and obstacle coordinates.
 // Old overhead beams stored an offset from the standard overhead position.
 function upgradePiece(o){
+ if(o?.type==='wood')return {...o,w:crateSize}
  if(o?.type==='crate')return {...o,type:'girder'}
  if(o?.type==='beam')return {...o,type:'girder',h:o.h+172}
  return o
@@ -130,7 +131,7 @@ function compileMap(items){
    else if(!deck||o.h>deck.h)deck=o
   }
   if(!deck&&open)continue
-  const h=(deck?.h||0)+(wood?64:0)
+  const h=(deck?.h||0)+(wood?crateSize:0)
   const id=wood?.x??deck?.x
   const last=spans.at(-1)
   if(last&&last.b===a&&last.h===h&&last.wood===!!wood&&(!wood||last.id===id))last.b=b
@@ -149,7 +150,7 @@ function compileMap(items){
    if(b&&Math.abs(o.x-b.x)+(o.type==='wood'?o.w/2:0)<=b.w/2+.001)h=b.h
   }else if(o.type==='wood'){
    const r=spans.find(r=>r.wood&&r.id===o.x&&r.b-r.a>=o.w-.01)
-   if(r)h=r.h-64
+   if(r)h=r.h-crateSize
   }else{
    // Older maps chose the cone's surface automatically.
    h=coneSupport(o.x,spans,o.mount===undefined?bars:[])
@@ -160,7 +161,7 @@ function compileMap(items){
  }
  // Suspended crates have a solid top and sides, with empty space below.
  for(const o of items)if(o.type==='wood'&&o.mount&&supports.has(o)){
-  bars.push({x:o.x,w:o.w,h:supports.get(o)+64,wood:true})
+  bars.push({x:o.x,w:o.w,h:supports.get(o)+crateSize,wood:true})
  }
  return {roads:spans,cones:traffic,beams:bars,finish:end,supports}
 }
@@ -223,7 +224,7 @@ function step(p,held,fx=()=>{}){
   p.y=surface;p.on=true
  }
  for(const beam of beams){
-  if(Math.abs(p.x-beam.x)<=beam.w/2+18&&p.y<beam.h-.01&&p.y+riderHeight>beam.h-(beam.wood?64:beamDepth)){
+  if(Math.abs(p.x-beam.x)<=beam.w/2+18&&p.y<beam.h-.01&&p.y+riderHeight>beam.h-(beam.wood?crateSize:beamDepth)){
    p.state='crash';return
   }
  }

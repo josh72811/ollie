@@ -43,14 +43,15 @@ let ac,music,rolling,buffers={}
 const songs=[
  ['SIDEWALK KEYS','Piano / 90 BPM','music/sidewalk-keys.mp3'],
  ['THE YARD','Lo-fi / 96 BPM','music/yard-variation.mp3'],
- ['THE YARD DEMO','Original / 96 BPM','music/yard-original/yard.mp3'],
  ['MUSIC OFF','Skate sounds only',null]
 ]
 const options=document.querySelector('dialog'),tracks=document.querySelector('#tracks')
 let selected=0,choice=0,playing=-1,track,request=0,preview=false
 try{
- const saved=Number(localStorage.ollieSong)
- if(songs[saved])selected=saved
+ // Legacy indices 2 and 3 were the demo and Music Off.
+ const legacyChoice=[0,1,1,2][Number(localStorage.ollieSong)]
+ const saved=localStorage.ollieSongTitle
+ selected=saved?Math.max(0,songs.findIndex(([title])=>title===saved)):(legacyChoice??0)
 }catch{}
 const decoded=new Map()
 async function switchSong(i){
@@ -83,7 +84,7 @@ function openOptions(){
 function closeOptions(commit){
  if(commit){
   selected=choice
-  try{localStorage.ollieSong=String(selected)}catch{}
+  try{localStorage.ollieSongTitle=songs[selected][0]}catch{}
  }
  preview=false;options.close()
  if(ac)switchSong(selected)
@@ -353,23 +354,31 @@ function rigging(x,y,span){
  g.restore()
 }
 function woodenCrate(x,y,w){
- print('wood',x,y,w,64,(c,fill,rnd)=>{
-  fill('M0 0H78V64H0Z')
-  // Alternating planks, ink grain and a nailed X brace.
-  for(let i=0;i<5;i++){
+ print('wood',x,y,w,crateSize,(c,fill,rnd)=>{
+  fill('M0 0H64V64H0Z')
+  // Recessed slats, weathered grain and two nailed battens.
+  for(let i=0;i<4;i++){
    const a=5+i*14
-   c.fillStyle=i%2?'#c3b69f':'#e2d6bf'
-   c.fillRect(a,5,12,54)
-   c.fillStyle=ink
-   for(let n=0;n<14;n++)c.fillRect(a+1+rnd()*10,7+rnd()*37,.6,2+rnd()*12)
+   c.save();c.translate(a,13)
+   c.fillStyle=i%2?'#d3b994':'#e6d1ae'
+   c.fillRect(0,0,12,38)
+   fill('M0 0H12V2L2 3V38H0Z','#897356')
+   fill('M10 3H12V37H11Z',cream)
+   c.fillStyle='#745f48'
+   for(let n=0;n<9;n++)c.fillRect(2+rnd()*8,4+rnd()*23,.4+rnd()*.6,2+rnd()*9)
+   if(i===1||i===3){
+    c.translate(0,i===1?10:24)
+    fill('M5 -4Q11 2 6 8Q1 3 5 -4 M6 -1Q4 3 6 5Q8 3 6 -1','#58452f')
+   }
+   c.restore()
   }
-  c.strokeStyle=ink;c.lineWidth=10
-  const cross=new Path2D('M6 5 L72 59 M6 59 L72 5')
-  c.stroke(cross);c.lineWidth=5;c.strokeStyle=cream;c.stroke(cross)
-  fill('M1 1H77V11H1Z M1 53H77V63H1Z')
-  fill('M3 3H75V9H3Z M3 55H75V61H3Z',cream)
-  c.fillStyle=ink
-  for(const u of [6,69])for(const v of [5,57])c.fillRect(u,v,3,3)
+  for(const v of [3,53]){
+   c.fillStyle=cream;c.fillRect(3,v,58,8)
+   c.fillStyle='#b89b77';c.fillRect(3,v+6,58,2)
+   c.fillStyle=ink
+   for(const u of [7,56]){c.beginPath();c.arc(u,v+3.5,1.65,0,Math.PI*2);c.fill()}
+   for(let i=0;i<6;i++)c.fillRect(12+rnd()*30,v+1+rnd()*4,3+rnd()*9,.65)
+  }
  })
 }
 function suspendedBeam(x,top,w){
@@ -399,12 +408,12 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(const r of roads){
   let l=origin+r.a,b=r.b===Infinity?width+800:origin+r.b,y=floor-r.h
   if(b< -4||l>width+4)continue
-  if(r.wood){woodenCrate(l,y,b-l);y+=64}
+  if(r.wood){woodenCrate(l,y,b-l);y+=crateSize}
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
   rect(0,y,width,H,ink)
   for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<width;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
   if(y<floor){
-   g.drawImage(art,690,429,610,201,l,y+14,b-l,90)
+   for(let v=y+14;v<H;v+=90)g.drawImage(art,690,429,610,201,l,v,b-l,90.5)
    rect(l,y+13,b-l,3,ink)
    rect(l,y,4,H,ink);rect(b-4,y,4,H,ink)
   }
@@ -414,8 +423,8 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(let i=1;i<roads.length;i++){
   const a=roads[i-1],b=roads[i],x=origin+a.b,w=b.a-a.b
   if(w<.1||x>width+36||x+w< -36)continue
-  brokenEdge(x,floor-a.h+(a.wood?64:0),1)
-  brokenEdge(x+w,floor-b.h+(b.wood?64:0),-1)
+  brokenEdge(x,floor-a.h+(a.wood?crateSize:0),1)
+  brokenEdge(x+w,floor-b.h+(b.wood?crateSize:0),-1)
  }
  for(const b of beams){
   const x=origin+b.x
@@ -436,7 +445,7 @@ function world(){
 function warmArtwork(){
  g.save()
  g.beginPath();g.rect(0,0,0,0);g.clip()
- cone(0);skater();brokenEdge(0,0,1);suspendedBeam(0,0,126);woodenCrate(0,0,78)
+ cone(0);skater();brokenEdge(0,0,1);suspendedBeam(0,0,126);woodenCrate(0,0,crateSize)
  finishMural(0);crashPrint()
  g.restore()
 }
