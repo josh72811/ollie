@@ -419,7 +419,9 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  }
  for(const b of beams){
   const x=origin+b.x
-  if(x>=-b.w/2&&x<=width+b.w/2)suspendedBeam(x,floor-b.h,b.w)
+  if(x< -b.w/2||x>width+b.w/2)continue
+  if(b.wood)woodenCrate(x-b.w/2,floor-b.h,b.w)
+  else suspendedBeam(x,floor-b.h,b.w)
  }
  if(preview){cone(X+104);cone(width-130);cone(width-66)}
  else for(let c of cones){let x=origin+c.x;if(x>-35&&x<width+35)cone(x,c.h)}

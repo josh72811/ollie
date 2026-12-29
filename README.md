@@ -6,7 +6,7 @@
 
 Tap **Levels + Creator** on the title or pause screen, or press L. Choose a course or ride Endless for a distance record. The landscape layout turns sideways when the screen is in portrait.
 
-The map editor autosaves three lines in this browser. Drag a cone, wooden crate, platform, pit or beam onto the map. Move a beam anywhere vertically within the screen. Land on it like a crate or leave enough clearance to roll underneath. Drag a piece to move it, or swipe empty space to pan. Select a beam, pit or platform and drag its end handles or use Narrow and Widen. Zoom out to see more of the course. The finish follows the last piece.
+The map editor autosaves three lines in this browser. Drag a cone, wooden crate, platform, pit or beam onto the map. Drop a cone or crate on a beam to attach it. It moves with the beam. Widen the beam if the crate does not fit. Drop below a high beam to place a piece on the street. Move a beam anywhere vertically within the screen. Land on it like a crate or leave enough clearance to roll underneath. Drag a piece to move it, or swipe empty space to pan. Select a beam, pit or platform and drag its end handles or use Narrow and Widen. Zoom out to see more of the course. The finish follows the last piece.
 
 Cones snap to the surface below them. Move any red unsupported cones onto solid ground before selecting **Ride**. Free placement allows impossible layouts, so playtest your jumps. Pause and choose **Edit Line** to go back. Older lines are imported on first use, with former launch sections converted to regular gaps.
 

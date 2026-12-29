@@ -116,7 +116,7 @@ function coneSupport(x,spans,bars){
  return h
 }
 function compileMap(items){
- const regions=items.filter(o=>['platform','pit','wood'].includes(o.type))
+ const regions=items.filter(o=>o.type==='platform'||o.type==='pit'||o.type==='wood'&&!o.mount)
  const end=Math.max(900,...items.map(o=>o.x+o.w/2+460))
  const cuts=[...new Set([-800,end+1200,...regions.flatMap(o=>[o.x-o.w/2,o.x+o.w/2])])].sort((a,b)=>a-b)
  const spans=[],traffic=[],bars=[]
@@ -136,14 +136,33 @@ function compileMap(items){
   if(last&&last.b===a&&last.h===h&&last.wood===!!wood&&(!wood||last.id===id))last.b=b
   else spans.push({a,b,h,id,wood:!!wood})
  }
- for(const o of items)if(o.type==='girder')bars.push({x:o.x,h:o.h,w:o.w})
- for(const o of items){
-  if(o.type==='cone'){
-   const h=coneSupport(o.x,spans,bars)
-   if(h!==undefined)traffic.push({x:o.x,h})
-  }
+ const mounts=new Map(),supports=new Map()
+ for(const o of items)if(o.type==='girder'){
+  bars.push({x:o.x,h:o.h,w:o.w})
+  if(o.id)mounts.set(o.id,o)
  }
- return {roads:spans,cones:traffic,beams:bars,finish:end}
+ for(const o of items){
+  if(o.type!=='cone'&&o.type!=='wood')continue
+  let h
+  if(o.mount){
+   const b=mounts.get(o.mount)
+   if(b&&Math.abs(o.x-b.x)+(o.type==='wood'?o.w/2:0)<=b.w/2+.001)h=b.h
+  }else if(o.type==='wood'){
+   const r=spans.find(r=>r.wood&&r.id===o.x&&r.b-r.a>=o.w-.01)
+   if(r)h=r.h-64
+  }else{
+   // Older maps chose the cone's surface automatically.
+   h=coneSupport(o.x,spans,o.mount===undefined?bars:[])
+  }
+  if(h===undefined)continue
+  supports.set(o,h)
+  if(o.type==='cone')traffic.push({x:o.x,h})
+ }
+ // Suspended crates have a solid top and sides, with empty space below.
+ for(const o of items)if(o.type==='wood'&&o.mount&&supports.has(o)){
+  bars.push({x:o.x,w:o.w,h:supports.get(o)+64,wood:true})
+ }
+ return {roads:spans,cones:traffic,beams:bars,finish:end,supports}
 }
 function loadMap(items){
  const map=compileMap(items)
@@ -204,11 +223,12 @@ function step(p,held,fx=()=>{}){
   p.y=surface;p.on=true
  }
  for(const beam of beams){
-  if(Math.abs(p.x-beam.x)<=beam.w/2+18&&p.y<beam.h-.01&&p.y+riderHeight>beam.h-beamDepth){
+  if(Math.abs(p.x-beam.x)<=beam.w/2+18&&p.y<beam.h-.01&&p.y+riderHeight>beam.h-(beam.wood?64:beamDepth)){
    p.state='crash';return
   }
  }
  for(let c of cones){
+  if(p.y+riderHeight<=c.h)continue
   let dy=Math.max(0,p.y-c.h)
   if(dy<60&&Math.abs(c.x-p.x)<32+25-20*dy/60){p.state='crash';return}
  }

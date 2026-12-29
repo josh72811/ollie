@@ -162,3 +162,36 @@ while(crateRide.state==='run'){
 assert.ok(landed)
 assert.equal(crateRide.state,'won')
 console.log('Wooden crate landing and rebound passed')
+
+const loadedBeam=[
+ {type:'girder',id:1,x:600,w:300,h:180},
+ {type:'wood',mount:1,x:530,w:78,h:0},
+ {type:'cone',mount:1,x:680,w:58,h:0}
+]
+const underpass=engine.compileMap(loadedBeam)
+assert.equal(underpass.beams[1].h,244)
+assert.equal(underpass.cones[0].h,180)
+assert.equal(underpass.roads.length,1)
+engine.loadMap(loadedBeam)
+const under=fresh()
+while(under.state==='run')step(under,false)
+assert.equal(under.state,'won')
+const low={...loadedBeam[0],id:2,h:25}
+const gap={type:'pit',x:600,w:310,h:0}
+const box={...loadedBeam[1],mount:2}
+const spike={...loadedBeam[2],mount:2}
+const stacked=engine.compileMap([...loadedBeam,low,gap,box,spike])
+assert.deepEqual(stacked.cones.map(c=>c.h),[180,25])
+assert.equal(stacked.supports.get(box),25)
+assert.equal(stacked.roads.length,2)
+assert.equal(engine.compileMap([{...low,w:60,x:530},box,gap]).supports.has(box),false)
+engine.loadMap([low,gap,box,spike])
+const crossing=fresh()
+crossing.x=530;crossing.y=90;crossing.on=false;crossing.t=.47
+step(crossing,false)
+assert.equal(crossing.y,89)
+assert.ok(crossing.on)
+while(crossing.state==='run')step(crossing,false)
+assert.equal(crossing.state,'crash')
+assert.ok(crossing.x<spike.x)
+console.log('Beam cargo, underpasses, crate landings and raised cones passed')
