@@ -268,6 +268,9 @@ let skyline,wall
 // Print once at high resolution so the grain stays attached to the scenery.
 const prints=new Map()
 function print(key,x,y,w,h,paint){
+ g.drawImage(stencil(key,w,h,paint),x,y,w,h)
+}
+function stencil(key,w,h,paint){
  if(!prints.has(key)){
   const c=document.createElement('canvas')
   c.width=w*3;c.height=h*3
@@ -284,7 +287,7 @@ function print(key,x,y,w,h,paint){
   }
   prints.set(key,c)
  }
- g.drawImage(prints.get(key),x,y,w,h)
+ return prints.get(key)
 }
 function brokenEdge(x,y,flip){
  g.save();g.translate(x,y);g.scale(flip,1)
@@ -371,7 +374,7 @@ function woodenCrate(x,y,w){
 }
 function suspendedBeam(x,top,w){
  rigging(x,top+2,w*.38)
- print('beam',x-w/2,top-3,w,50,(c,fill)=>{
+ const body=stencil('beam',126,50,(c,fill)=>{
   fill('M0 3H126V12H121V37H126V47H0V37H5V12H0Z')
   fill('M4 5H122V7H4Z M5 43H121V45H5Z',cream)
   c.save();c.beginPath();c.rect(9,13,108,23);c.clip()
@@ -384,13 +387,19 @@ function suspendedBeam(x,top,w){
 
   for(const edge of [4,118])for(const v of [8,39]){c.fillStyle=cream;c.fillRect(edge,v,3,3)}
  })
+ // Keep the end plates fixed and repeat the five-stripe center on long spans.
+ const left=x-w/2,y=top-3
+ if(w===126){g.drawImage(body,left,y,w,50);return}
+ const tiles=Math.max(1,Math.round((w-26)/100)),stride=(w-26)/tiles
+ g.drawImage(body,0,0,39,150,left,y,13.5,50)
+ for(let i=0;i<tiles;i++)g.drawImage(body,39,0,300,150,left+13+i*stride,y,stride+.5,50)
+ g.drawImage(body,339,0,39,150,left+w-13,y,13,50)
 }
 function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(const r of roads){
   let l=origin+r.a,b=r.b===Infinity?width+800:origin+r.b,y=floor-r.h
   if(b< -4||l>width+4)continue
   if(r.wood){woodenCrate(l,y,b-l);y+=64}
-  if(r.box){suspendedBeam((l+b)/2,y,b-l);continue}
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
   rect(0,y,width,H,ink)
   for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<width;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
@@ -405,12 +414,12 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(let i=1;i<roads.length;i++){
   const a=roads[i-1],b=roads[i],x=origin+a.b,w=b.a-a.b
   if(w<.1||x>width+36||x+w< -36)continue
-  if(!a.box)brokenEdge(x,floor-a.h+(a.wood?64:0),1)
-  if(!b.box)brokenEdge(x+w,floor-b.h+(b.wood?64:0),-1)
+  brokenEdge(x,floor-a.h+(a.wood?64:0),1)
+  brokenEdge(x+w,floor-b.h+(b.wood?64:0),-1)
  }
  for(const b of beams){
   const x=origin+b.x
-  if(x>-70&&x<width+70)suspendedBeam(x,floor-b.h-172,126)
+  if(x>=-b.w/2&&x<=width+b.w/2)suspendedBeam(x,floor-b.h,b.w)
  }
  if(preview){cone(X+104);cone(width-130);cone(width-66)}
  else for(let c of cones){let x=origin+c.x;if(x>-35&&x<width+35)cone(x,c.h)}

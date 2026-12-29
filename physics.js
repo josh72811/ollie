@@ -1,4 +1,5 @@
 const speed=400, flight=.7, peak=101, cones=[], roads=[], cues=[], beams=[]
+const beamDepth=44, riderHeight=112
 const dt=1/120, bufferTime=.05
 let start,height,mark,finish,random,chunk
 // One symbol per obstacle or construction sequence. The suffix selects the run-up to the next jump.
@@ -19,7 +20,7 @@ function landingDistance(rise){
 }
 function construction(kind,spacing){
  if(kind==='beam'){
-  beams.push({x:mark,h:height})
+  beams.push({x:mark,h:height+172,w:126})
   mark+=spacing+80
   return
  }
@@ -43,7 +44,7 @@ function construction(kind,spacing){
  for(let i=1;i<=3;i++){
   cues.push(x)
   x+=landingDistance(20)
-  roads.push({a:x-52,b:x+52,h:height+20*i,box:i})
+  beams.push({x,h:height+20*i,w:104})
  }
  cues.push(x)
  const landing=x+landingDistance(-60)
@@ -100,8 +101,22 @@ function grow(x){
  while(cues.length&&cues[0]<x-900)cues.shift()
 }
 // The editor and game share the exact same terrain and obstacle coordinates.
+// Old overhead beams stored an offset from the standard overhead position.
+function upgradePiece(o){
+ if(o?.type==='crate')return {...o,type:'girder'}
+ if(o?.type==='beam')return {...o,type:'girder',h:o.h+172}
+ return o
+}
+function coneSupport(x,spans,bars){
+ let h=spans.find(r=>r.a<=x&&r.b>=x)?.h
+ for(const b of bars){
+  if(Math.abs(x-b.x)>b.w/2)continue
+  if(h===undefined||b.h>h&&b.h-h<riderHeight+beamDepth)h=b.h
+ }
+ return h
+}
 function compileMap(items){
- const regions=items.filter(o=>['platform','pit','crate','wood'].includes(o.type))
+ const regions=items.filter(o=>['platform','pit','wood'].includes(o.type))
  const end=Math.max(900,...items.map(o=>o.x+o.w/2+460))
  const cuts=[...new Set([-800,end+1200,...regions.flatMap(o=>[o.x-o.w/2,o.x+o.w/2])])].sort((a,b)=>a-b)
  const spans=[],traffic=[],bars=[]
@@ -115,18 +130,18 @@ function compileMap(items){
    else if(!deck||o.h>deck.h)deck=o
   }
   if(!deck&&open)continue
-  const h=(deck?.h||0)+(wood?64:0),box=deck?.type==='crate'
+  const h=(deck?.h||0)+(wood?64:0)
   const id=wood?.x??deck?.x
   const last=spans.at(-1)
-  if(last&&last.b===a&&last.h===h&&last.box===box&&last.wood===!!wood&&(!(box||wood)||last.id===id))last.b=b
-  else spans.push({a,b,h,box,id,wood:!!wood})
+  if(last&&last.b===a&&last.h===h&&last.wood===!!wood&&(!wood||last.id===id))last.b=b
+  else spans.push({a,b,h,id,wood:!!wood})
  }
+ for(const o of items)if(o.type==='girder')bars.push({x:o.x,h:o.h,w:o.w})
  for(const o of items){
   if(o.type==='cone'){
-   const r=spans.find(r=>r.a<=o.x&&r.b>=o.x)
-   if(r)traffic.push({x:o.x,h:r.h})
+   const h=coneSupport(o.x,spans,bars)
+   if(h!==undefined)traffic.push({x:o.x,h})
   }
-  if(o.type==='beam')bars.push({x:o.x,h:o.h})
  }
  return {roads:spans,cones:traffic,beams:bars,finish:end}
 }
@@ -171,6 +186,10 @@ function step(p,held,fx=()=>{}){
   if(r.a>p.x+18)break
   if(r.b>=p.x-18&&(!ground||r.h>ground.h))ground=r
  }
+ // A beam supports the wheels only when approached from above.
+ for(const b of beams){
+  if(Math.abs(p.x-b.x)<=b.w/2+18&&prev>=b.h-.01&&(!ground||b.h>ground.h))ground=b
+ }
  const surface=ground?.h
  if(p.on&&ground&&surface>p.y+.01){p.state='crash';return}
  if(p.on&&(!ground||surface<p.y-.01)){p.on=false;p.t=flight/2;p.base=p.y-peak}
@@ -185,8 +204,7 @@ function step(p,held,fx=()=>{}){
   p.y=surface;p.on=true
  }
  for(const beam of beams){
-  // The bottom of the I-beam clears the 112-unit rider by 16 units.
-  if(Math.abs(p.x-beam.x)<86&&p.y-beam.h>16){
+  if(Math.abs(p.x-beam.x)<=beam.w/2+18&&p.y<beam.h-.01&&p.y+riderHeight>beam.h-beamDepth){
    p.state='crash';return
   }
  }
@@ -197,4 +215,4 @@ function step(p,held,fx=()=>{}){
  if(p.y< -85)p.state='crash'
  if(p.x>=finish)p.state='won'
 }
-if(typeof module!=='undefined')module.exports={frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}
+if(typeof module!=='undefined')module.exports={upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}

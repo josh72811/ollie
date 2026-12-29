@@ -113,12 +113,33 @@ const construction=[
  {type:'cone',x:1410,w:58,h:0},
  {type:'beam',x:1850,w:126,h:0}
 ]
-const layout=engine.compileMap(construction)
+const upgraded=construction.map(engine.upgradePiece)
+assert.deepEqual(upgraded.map(engine.upgradePiece),upgraded)
+const layout=engine.compileMap(upgraded)
 assert.equal(layout.cones[0].h,50)
-assert.equal(layout.roads.filter(r=>r.box).length,2)
-assert.equal(layout.beams.length,1)
-assert.equal(engine.compileMap([...construction,{type:'cone',x:700,w:58,h:0}]).cones.length,1)
-engine.loadMap(construction.slice(0,3))
+
+assert.deepEqual(layout.beams,[
+ {x:570,w:104,h:20},{x:840,w:104,h:40},{x:1850,w:126,h:172}
+])
+assert.equal(engine.compileMap([...upgraded,{type:'cone',x:570,w:58,h:0}]).cones[1].h,20)
+function passBeam(h,w,jumpAt=Infinity){
+ engine.loadMap([{type:'girder',x:540,w,h}])
+ const player=fresh()
+ let landed=false
+ while(player.state==='run'){
+  step(player,player.x>=jumpAt&&player.x<jumpAt+10)
+  if(player.on&&player.y===h)landed=true
+ }
+ return [player.state,landed]
+}
+assert.deepEqual(passBeam(156,320),['won',false])
+assert.deepEqual(passBeam(155,320),['crash',false])
+assert.deepEqual(passBeam(172,320,500),['crash',false])
+assert.deepEqual(passBeam(70,120,330),['won',true])
+assert.deepEqual(passBeam(70,420,330),['crash',false])
+assert.deepEqual(passBeam(309,420,330),['won',false])
+assert.equal(engine.compileMap([...upgraded,{type:'cone',x:700,w:58,h:0}]).cones.length,1)
+engine.loadMap(upgraded.slice(0,3))
 const ride=fresh()
 while(ride.state==='run')step(ride,ride.x>=300&&ride.x<900)
 assert.equal(ride.state,'won')

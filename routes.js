@@ -4,14 +4,15 @@ const pen=board.getContext('2d')
 const toolsList={
  cone:['Cone',58,'M6 21L15 1H21L30 21Z'],
  wood:['Crate',78,'M6 1H32V21H6ZM10 4L19 10L28 4ZM10 18H28L19 12ZM9 6V16L16 11ZM29 6L22 11L29 16Z'],
- crate:['Lift',104,'M5 8L17 0H21L33 8H36V21H2V8ZM10 8H28L19 2Z'],
  platform:['Platform',200,'M1 7H37V12H1ZM4 14H34V22H4Z'],
  pit:['Pit',220,'M0 7H10V21H0ZM28 7H38V21H28Z'],
- beam:['Beam',126,'M7 0H10V6H28V0H31V6H37V14H1V6H7Z']
+ girder:['Beam',126,'M7 0H10V6H28V0H31V6H37V14H1V6H7Z']
 }
 const drafts=[[],[],[]],undoStack=[[],[],[]],offsets=[-120,-120,-120]
 let slot=0,sel=-1,gesture=null,stored=true,zoomIndex=1,tool=null
-const zooms=[.28,.48,.6]
+const zooms=[.28,.4,.47]
+function minWidth(o){return o.type==='girder'?40:80}
+function resizable(o){return o&&['platform','pit','girder'].includes(o.type)}
 function legacy(line){
  if(!Array.isArray(line)||!line.length||line.length>96||!line.every(t=>typeof t==='string'&&/^[sdgpuvhtrb][.+-]?$/.test(t)))return []
  const out=[]
@@ -20,18 +21,18 @@ function legacy(line){
  loadCourse(phrase(line.map(t=>t.replace(/^r/,'g')).concat(Array(Math.max(0,rise)).fill('v')).join(' ')))
  let prev
  for(const r of roads){
-  if(r.box){out.push({type:'crate',x:(r.a+r.b)/2,w:104,h:r.h});continue}
   if(prev)out.push({type:'pit',x:(prev.b+r.a)/2,w:r.a-prev.b,h:0})
   if(r.h)out.push({type:'platform',x:(r.a+r.b)/2,w:r.b-r.a,h:r.h})
   prev=r
  }
  for(const c of cones)out.push({...c,w:58,type:'cone'})
- for(const b of beams)out.push({...b,w:126,type:'beam'})
+ for(const b of beams)out.push({...b,type:'girder'})
  return out
 }
 for(let i=0;i<3;i++){
  try{
-  const data=JSON.parse(localStorage.getItem('ollieMap'+i))
+  const saved=JSON.parse(localStorage.getItem('ollieMap'+i))
+  const data=Array.isArray(saved)?saved.map(upgradePiece):null
   if(Array.isArray(data)&&data.every(o=>o&&Object.hasOwn(toolsList,o.type)&&[o.x,o.h,o.w].every(Number.isFinite)&&o.w>0))drafts[i]=data
   else drafts[i]=legacy(JSON.parse(localStorage.getItem('ollieDraft'+i)))
  }catch{stored=false}
@@ -101,7 +102,7 @@ function persist(){
   stored=true
  }catch{stored=false}
 }
-const mapW=644,mapH=164,baseline=134
+const mapW=644,mapH=164,baseline=146
 function mapPoint(e){
  const r=board.getBoundingClientRect()
  const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
@@ -110,16 +111,16 @@ function mapPoint(e){
 function bounds(o,map){
  const left=o.x-o.w/2
  if(o.type==='pit')return [left,-43,o.w,52]
- if(o.type==='beam')return [left,o.h+128,o.w,47]
+ if(o.type==='girder')return [left,o.h-beamDepth,o.w,beamDepth]
  if(o.type==='wood'){
   const top=map.roads.find(r=>r.wood&&r.id===o.x)?.h??64
   return [left,top-64,78,64]
  }
  if(o.type==='cone'){
-  const support=map.roads.find(r=>o.x>=r.a&&o.x<=r.b)
-  return [left,support?.h??0,o.w,62]
+  const support=coneSupport(o.x,map.roads,map.beams)
+  return [left,support??0,o.w,62]
  }
- return [left,o.type==='crate'?o.h-44:0,o.w,o.type==='crate'?44:o.h]
+ return [left,0,o.w,o.h]
 }
 function paintMap(){
  if(editor.hidden||!wall)return
@@ -149,7 +150,7 @@ function paintMap(){
   for(const o of items){
    const [l,b,w,h]=bounds(o,map)
    const x=(l-offset)*z,y=baseline-(b+h)*z
-   const unsupported=o.type==='cone'&&!map.roads.some(r=>o.x>=r.a&&o.x<=r.b)
+   const unsupported=o.type==='cone'&&coneSupport(o.x,map.roads,map.beams)===undefined
     ||o.type==='wood'&&!map.roads.some(r=>r.wood&&r.id===o.x&&r.b-r.a>=77.99)
    if(unsupported){rect(x,y,w*z,h*z,'#d02a2655');label('!',x+w*z/2,y+16,16,ink)}
    if(o.type==='pit'){
@@ -159,7 +160,7 @@ function paintMap(){
    if(o===current){
     g.strokeStyle=ink;g.lineWidth=4;g.strokeRect(x-2,y-2,w*z+4,h*z+4)
     g.strokeStyle=orange;g.lineWidth=2;g.strokeRect(x-2,y-2,w*z+4,h*z+4)
-    if(['platform','pit'].includes(o.type)){
+    if(resizable(o)){
      for(const edge of [x,x+w*z]){
       rect(edge-5,y+h*z/2-9,10,18,ink);rect(edge-2,y+h*z/2-5,4,10,orange)
      }
@@ -169,16 +170,16 @@ function paintMap(){
  }finally{pen.restore();g=scene}
  const unstable=items.some(o=>o.type==='wood'&&!map.roads.some(r=>r.wood&&r.id===o.x&&r.b-r.a>=77.99))
  const missing=map.cones.length!==items.filter(o=>o.type==='cone').length
- const resizeable=current&&['platform','pit'].includes(current.type)
- el('shorter').disabled=!resizeable||current.w<=80
- el('longer').disabled=!resizeable
+ const canResize=resizable(current)
+ el('shorter').disabled=!canResize||current.w<=minWidth(current)
+ el('longer').disabled=!canResize
  el('zoomOut').disabled=zoomIndex===0
  el('zoomIn').disabled=zoomIndex===zooms.length-1
  el('remove').disabled=!current
  el('undo').disabled=!undoStack[slot].length
  el('testRide').disabled=!items.length||missing||unstable
  el('hint').textContent=unstable?'Place the crate fully on one surface.':missing?'Move the red cone onto a solid surface.':
-  (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(resizeable?'Drag handles to resize':'Drag to move'):'Drag a piece onto the map. Swipe empty space to scroll.')
+  (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(canResize?'Width '+(current.w/100).toFixed(2)+'m / Drag ends':'Drag to move'):'Drag a piece onto the map. Swipe empty space to scroll.')
  Array.from(el('slots').children).forEach((b,i)=>b.classList.toggle('active',i===slot))
  for(const b of el('tools').children)b.classList.toggle('active',b.dataset.tool===tool)
 }
@@ -189,11 +190,11 @@ function pick(pos){
  for(let i=0;i<list.length;i++){
   const o=list[i],[l,b,w,h]=bounds(o,map)
   const margin=5/z
-  if(i===sel&&['platform','pit'].includes(o.type)&&Math.abs(y-b-h/2)*z<14){
-   for(const side of [-1,1])if(Math.abs(x-o.x-side*w/2)*z<10)return {i,side}
+  if(i===sel&&resizable(o)&&Math.abs(y-b-h/2)*z<14){
+   for(const side of [-1,1])if(Math.abs(x-o.x-side*w/2)*z<Math.min(10,w*z*.3))return {i,side}
   }
   if(x<l-margin||x>l+w+margin||y<b-margin||y>b+h+margin)continue
-  const rank=['pit','platform','crate','wood','beam','cone'].indexOf(o.type)
+  const rank=['pit','platform','wood','girder','cone'].indexOf(o.type)
   if(!hit||rank>=hit.rank)hit={i,rank}
  }
  return hit
@@ -231,14 +232,13 @@ function place(pos){
  if(hit?.side){
   const anchor=old.x-hit.side*old.w/2
   const end=Math.max(200,snap(x))
-  item.w=Math.max(80,(end-anchor)*hit.side)
+  item.w=Math.max(minWidth(item),(end-anchor)*hit.side)
   item.x=anchor+hit.side*item.w/2
  }else{
   item.x=Math.max(minX(item.w),snap(kind?x:old.x+dx+offsets[slot]-startOffset))
   const rise=kind?y:old.h+(start.y-pos.y)/z
   if(item.type==='platform')item.h=Math.min(90,Math.max(20,snap(rise)))
-  if(item.type==='crate')item.h=Math.min(100,Math.max(20,snap(rise+(kind?22:0))))
-  if(item.type==='beam')item.h=Math.min(80,Math.max(0,snap(rise-(kind?150:0))))
+  if(item.type==='girder')item.h=Math.min(floor,Math.max(floor-H+beamDepth,Math.round(rise+(kind?beamDepth/2:0))))
  }
 }
 // Continue scrolling while a dragged piece is held at either edge.
@@ -304,7 +304,7 @@ el('zoomIn').onclick=()=>zoom(1)
 el('zoomOut').onclick=()=>zoom(-1)
 function lengthen(amount){
  const before=snapshot(),o=drafts[slot][sel]
- o.w=Math.max(80,o.w+amount)
+ o.w=Math.max(minWidth(o),o.w+amount)
  o.x=Math.max(minX(o.w),o.x)
  commit(before);paintMap()
 }
