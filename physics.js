@@ -2,15 +2,15 @@ const speed=400, flight=.7, peak=101, cones=[], roads=[], cues=[], beams=[]
 const dt=1/120, bufferTime=.05
 let start,height,mark,finish,random,chunk
 // One symbol per obstacle or construction sequence. The suffix selects the run-up to the next jump.
-const types={s:'single',d:'pair',p:'pit',g:'gap',u:'up',v:'down',h:'beam',t:'stairs',b:'release'}
+const types={s:'single',d:'pair',p:'pit',g:'gap',u:'up',v:'down',h:'beam',t:'stairs',b:'release',w:'wood'}
 function phrase(pattern){
  return pattern.split(' ').map(t=>types[t[0]]+(t[0]==='v'?380:({'+':420,'-':280,'.':300}[t[1]]||340)))
 }
 const levels=[
- {name:'THE YARD',notes:phrase('s s. d+ p h s g t s u g v h d+ b p s- s u d v g d')},
- {name:'OVERPASS',notes:phrase('s u- s g u. d v p v t s. d+ h u g- u s- s v g v g d+ p t h s- d g+ u. d v d')},
- {name:'DOUBLE TIME',notes:phrase('s- s- d+ h d. p d b s- d. g d+ u- d. s- d v h d- s. p d+ g d. g- d b s- s- d+ d- d')},
- {name:'LAST TRAIN',notes:phrase('p. s- d g h u- g. u- d v s- p v b d. d+ t h u- u- g. d v p. d v s- d- d+ g b h d. p- d- d')}
+ {name:'THE YARD',notes:phrase('s s. d+ p h w g t s u g v h d+ b p s- s u d v g d')},
+ {name:'OVERPASS',notes:phrase('s u- s g u. d v p v t w. d+ h u g- u s- s v g v g d+ p t h s- d g+ u. d v d')},
+ {name:'DOUBLE TIME',notes:phrase('s- s- d+ h d. p d b w- d. g d+ u- d. s- d v h d- s. p d+ g d. g- d b s- s- d+ d- d')},
+ {name:'LAST TRAIN',notes:phrase('p. s- d g h u- g. u- d v s- p v w b d. d+ t h u- u- g. d v p. d v s- d- d+ g b h d. p- d- d')}
 ]
 // The step spacing matches the first falling physics tick at the new height.
 function landingDistance(rise){
@@ -24,6 +24,17 @@ function construction(kind,spacing){
   return
  }
 
+ // Land on a solid crate, then jump the gap beyond it.
+ if(kind==='wood'){
+  const launch=mark-140
+  const center=launch+landingDistance(64)
+  roads.push({a:start,b:center-39,h:height})
+  roads.push({a:center-39,b:center+39,h:height+64,wood:true})
+  cues.push(launch,center)
+  start=center+248
+  mark=center+landingDistance(-64)+spacing-140
+  return
+ }
  // Three crane loads over a single open pit. Land on each before rebounding.
  const release=kind==='release'
  const takeoff=mark-140
@@ -46,7 +57,7 @@ function construction(kind,spacing){
 function append(notes){
  for(const token of notes){
   const kind=token.slice(0,-3)
-  if(['beam','stairs','release'].includes(kind)){
+  if(['beam','stairs','release','wood'].includes(kind)){
    construction(kind,Number(token.slice(-3)))
    continue
   }
@@ -64,7 +75,7 @@ function append(notes){
 }
 // Endless sections all begin and end at street height.
 function extend(){
- const patterns=['s h s p s','u s g v p','s t s d','h g u s v d','g d h p s','s b d','d h t g','b s u d v h']
+ const patterns=['s h w p s','u s g v p','s t s d','h g u s v d','g d h p s','s b d','d h t w','b s u d v h']
  const n=Math.min(patterns.length,3+chunk)
  const block=patterns[Math.floor(random()*n)].split(' ')
  const tight=Math.min(.65,chunk*.07)
@@ -90,23 +101,25 @@ function grow(x){
 }
 // The editor and game share the exact same terrain and obstacle coordinates.
 function compileMap(items){
- const regions=items.filter(o=>['platform','pit','crate'].includes(o.type))
+ const regions=items.filter(o=>['platform','pit','crate','wood'].includes(o.type))
  const end=Math.max(900,...items.map(o=>o.x+o.w/2+460))
  const cuts=[...new Set([-800,end+1200,...regions.flatMap(o=>[o.x-o.w/2,o.x+o.w/2])])].sort((a,b)=>a-b)
  const spans=[],traffic=[],bars=[]
  for(let i=1;i<cuts.length;i++){
   const a=cuts[i-1],b=cuts[i],mid=(a+b)/2
-  let open=false,deck
+  let open=false,deck,wood
   for(const o of regions){
    if(Math.abs(o.x-mid)>=o.w/2)continue
-   if(o.type==='pit')open=true
+   if(o.type==='wood')wood=o
+   else if(o.type==='pit')open=true
    else if(!deck||o.h>deck.h)deck=o
   }
   if(!deck&&open)continue
-  const h=deck?.h||0,box=deck?.type==='crate'
+  const h=(deck?.h||0)+(wood?64:0),box=deck?.type==='crate'
+  const id=wood?.x??deck?.x
   const last=spans.at(-1)
-  if(last&&last.b===a&&last.h===h&&last.box===box&&(!box||last.id===deck.x))last.b=b
-  else spans.push({a,b,h,box,id:deck?.x})
+  if(last&&last.b===a&&last.h===h&&last.box===box&&last.wood===!!wood&&(!(box||wood)||last.id===id))last.b=b
+  else spans.push({a,b,h,box,id,wood:!!wood})
  }
  for(const o of items){
   if(o.type==='cone'){

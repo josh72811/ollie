@@ -1,12 +1,12 @@
 # Ollie
 
-[Play The Yard](https://josh72811.github.io/ollie/) in a landscape browser. Tap to start, tap to jump, and hold to repeat jumps. On desktop, use Space to jump, P to pause and O to pick a soundtrack.
+[Play The Yard](https://josh72811.github.io/ollie/) in a landscape browser. Tap to start, tap to jump, and hold to repeat jumps. On desktop, use Space to jump, P to pause and O to pick a soundtrack. On touchscreens, pause to access sound and options.
 
 ## Levels and creator
 
 Tap **Levels + Creator** on the title or pause screen, or press L. Choose a course or ride Endless for a distance record. The landscape layout turns sideways when the screen is in portrait.
 
-The map editor autosaves three lines in this browser. Drag a cone, crate, platform, pit or beam onto the map. Drag a piece to move it, or swipe empty space to pan. Select a pit or platform to drag its end handles. Zoom out to see more of the course. The finish follows the last piece.
+The map editor autosaves three lines in this browser. Drag a cone, wooden crate, suspended lift, platform, pit or overhead beam onto the map. Crates and lifts support landings. Roll under the higher beams. Drag a piece to move it, or swipe empty space to pan. Select a pit or platform to drag its end handles. Zoom out to see more of the course. The finish follows the last piece.
 
 Cones snap to the surface below them. Move any red unsupported cones onto solid ground before selecting **Ride**. Free placement allows impossible layouts, so playtest your jumps. Pause and choose **Edit Line** to go back. Older lines are imported on first use, with former launch sections converted to regular gaps.
 

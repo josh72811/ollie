@@ -149,13 +149,19 @@ function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'ye
 function reset(){quietWind();clock(0,false);prevX=prevY=0;if(endless)loadCourse(null);p=fresh();mode='run';held=false;dust=[];timer=0}
 function pause(){if(mode==='run'){quietWind();mode='pause';held=false;resize()}else if(mode==='pause')mode='run'}
 function overLevels(x,y){return ['ready','pause','won'].includes(mode)&&Math.abs(x-W*.6)<91&&Math.abs(y-(mode==='ready'?266:237))<22}
+function pauseAction(x,y){
+ if(mode!=='pause'||Math.abs(y-281)>19||Math.abs(x-W*.6)>103)return null
+ return x<W*.6?'sound':'options'
+}
+function toggleSound(){
+ muted=!muted
+ if(muted)quietWind()
+ save()
+}
 function press(x,y){
- if(y<48&&x>W-157&&x<=W-92)return
+ if(pauseAction(x,y))return
  if(!ac||ac.state!=='running')unlock().catch(()=>{})
- if(y<51&&x>W-92){
-  if(x<W-46){muted=!muted;if(muted)quietWind();save()}else pause()
-  return
- }
+ if(mode==='run'&&y<51&&x>W-51){pause();return}
  if(overLevels(x,y))return
  if(mode==='ready'||mode==='won'){attempt=1;reset();return}
  if(mode==='pause'){pause();return}
@@ -171,7 +177,7 @@ function coords(e){
 canvas.addEventListener('touchstart',e=>{
  if(mode!=='run'||!e.cancelable)return
  const [x,y]=coords(e.changedTouches[0])
- if(y>=51||x<=W-157)e.preventDefault()
+ if(y>=51||x<=W-51)e.preventDefault()
 },{passive:false})
 canvas.addEventListener('contextmenu',e=>e.preventDefault())
 canvas.onpointerdown=e=>{
@@ -181,7 +187,9 @@ canvas.onpointerdown=e=>{
 }
 canvas.onclick=e=>{
  const [x,y]=coords(e)
- if(y<48&&x>W-157&&x<=W-92){openOptions();return}
+ const action=pauseAction(x,y)
+ if(action==='options'){openOptions();return}
+ if(action==='sound'){toggleSound();return}
  if(overLevels(x,y)){
   if(customRide)openEditor(slot);else openRoutes()
  }
@@ -193,7 +201,7 @@ onkeydown=e=>{
  if(e.code==='KeyO'){openOptions();return}
  if(['Space','ArrowUp','KeyW','Enter'].includes(e.code)){e.preventDefault();press(0,100)}
  if(e.code==='Escape'||e.code==='KeyP'){ac?.resume();pause()}
- if(e.code==='KeyM')press(W-70,18)
+ if(e.code==='KeyM')toggleSound()
  if(e.code==='KeyR'){unlock().catch(()=>{});attempt++;reset()}
 }
 onkeyup=e=>{if(['Space','ArrowUp','KeyW','Enter'].includes(e.code))held=false}
@@ -234,11 +242,21 @@ function backdrop(sx,sy,sw,sh,y,h,rate,cover=false){
  const strip=document.createElement('canvas')
  strip.width=sw*2;strip.height=sh
  const ctx=strip.getContext('2d')
+ // Leave headroom above the buildings and exclude the old logo's underline.
+ const sky=cover?0:60
+ if(sky){
+  strip.height=sh+sky
+  for(let x=0;x<strip.width;x+=280)ctx.drawImage(art,717,62,280,47,x,0,280,sky)
+  ctx.translate(0,sky)
+ }
  ctx.drawImage(art,sx,sy,sw,sh,0,0,sw,sh)
+ if(sky)ctx.drawImage(art,710,100,98,14,0,0,98,14)
  ctx.save();ctx.translate(2*sw,0);ctx.scale(-1,1)
- ctx.drawImage(art,sx,sy,sw,sh,0,0,sw,sh);ctx.restore()
+ ctx.drawImage(art,sx,sy,sw,sh,0,0,sw,sh)
+ if(sky)ctx.drawImage(art,710,100,98,14,0,0,98,14)
+ ctx.restore()
  if(cover)ctx.drawImage(art,744,413,416,247,sw,72,416,248)
- const width=2*sw*h/sh, drawHeight=cover?H-y:h
+ const width=2*sw*h/(sh+sky), drawHeight=cover?H-y:h
  return distance=>{
   const offset=(distance*rate)%width
   for(let x=-offset;x<W;x+=width){
@@ -320,7 +338,7 @@ function rigging(x,y,span){
  for(const side of [-1,1]){
   g.moveTo(x+side*span,y)
   g.lineTo(x+side*3,y-56)
-  g.lineTo(x+side*3,36)
+  g.lineTo(x+side*3,0)
  }
  g.stroke()
  print('pulley',x-11,y-78,22,29,(c,fill)=>{
@@ -331,35 +349,35 @@ function rigging(x,y,span){
  })
  g.restore()
 }
-function craneBox(x,y){
- rigging(x,y,43)
- print('cargo',x-54,y-4,108,52,(c,fill)=>{
-  fill('M1 4H107V48H1Z')
-  fill('M5 10H103V44H5Z','#68635b')
-  for(let i=0;i<7;i++){
-   const a=7+i*14
-   c.fillStyle=ink;c.fillRect(a,11,9,31)
-   c.fillStyle=cream;c.fillRect(a,11,2,31)
+function woodenCrate(x,y,w){
+ print('wood',x,y,w,64,(c,fill,rnd)=>{
+  fill('M0 0H78V64H0Z')
+  // Alternating planks, ink grain and a nailed X brace.
+  for(let i=0;i<5;i++){
+   const a=5+i*14
+   c.fillStyle=i%2?'#c3b69f':'#e2d6bf'
+   c.fillRect(a,5,12,54)
+   c.fillStyle=ink
+   for(let n=0;n<14;n++)c.fillRect(a+1+rnd()*10,7+rnd()*37,.6,2+rnd()*12)
   }
-  fill('M0 3H108V7H0ZM0 44H108V49H0Z')
-  fill('M4 4H104V6H4Z M5 46H103V47H5Z',cream)
-  for(const edge of [1,95]){
-   c.fillStyle=ink;c.fillRect(edge,5,12,42)
-   c.fillStyle=cream
-   for(const v of [10,38])c.fillRect(edge+4,v,4,4)
-  }
-  fill('M15 11H22L93 40H85Z M86 11H94L22 40H15Z',cream)
+  c.strokeStyle=ink;c.lineWidth=10
+  const cross=new Path2D('M6 5 L72 59 M6 59 L72 5')
+  c.stroke(cross);c.lineWidth=5;c.strokeStyle=cream;c.stroke(cross)
+  fill('M1 1H77V11H1Z M1 53H77V63H1Z')
+  fill('M3 3H75V9H3Z M3 55H75V61H3Z',cream)
+  c.fillStyle=ink
+  for(const u of [6,69])for(const v of [5,57])c.fillRect(u,v,3,3)
  })
 }
-function lowBeam(x,y){
- rigging(x,y-41,48)
- print('beam',x-63,y-47,126,50,(c,fill)=>{
+function suspendedBeam(x,top,w){
+ rigging(x,top+2,w*.38)
+ print('beam',x-w/2,top-3,w,50,(c,fill)=>{
   fill('M0 3H126V12H121V37H126V47H0V37H5V12H0Z')
   fill('M4 5H122V7H4Z M5 43H121V45H5Z',cream)
   c.save();c.beginPath();c.rect(9,13,108,23);c.clip()
   for(let i=-1;i<7;i++){
    c.save();c.translate(10+i*20,13)
-   fill('M0 23L13 0H23L10 23Z',orange)
+   fill('M0 23L13 0H23L10 23Z','#fff')
    c.restore()
   }
   c.restore()
@@ -371,11 +389,12 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(const r of roads){
   let l=origin+r.a,b=r.b===Infinity?width+800:origin+r.b,y=floor-r.h
   if(b< -4||l>width+4)continue
-  if(r.box){craneBox((l+b)/2,y);continue}
+  if(r.wood){woodenCrate(l,y,b-l);y+=64}
+  if(r.box){suspendedBeam((l+b)/2,y,b-l);continue}
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
   rect(0,y,width,H,ink)
   for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<width;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
-  if(r.h){
+  if(y<floor){
    g.drawImage(art,690,429,610,201,l,y+14,b-l,90)
    rect(l,y+13,b-l,3,ink)
    rect(l,y,4,H,ink);rect(b-4,y,4,H,ink)
@@ -386,12 +405,12 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(let i=1;i<roads.length;i++){
   const a=roads[i-1],b=roads[i],x=origin+a.b,w=b.a-a.b
   if(w<.1||x>width+36||x+w< -36)continue
-  if(!a.box)brokenEdge(x,floor-a.h,1)
-  if(!b.box)brokenEdge(x+w,floor-b.h,-1)
+  if(!a.box)brokenEdge(x,floor-a.h+(a.wood?64:0),1)
+  if(!b.box)brokenEdge(x+w,floor-b.h+(b.wood?64:0),-1)
  }
  for(const b of beams){
   const x=origin+b.x
-  if(x>-70&&x<width+70)lowBeam(x,floor-b.h-128)
+  if(x>-70&&x<width+70)suspendedBeam(x,floor-b.h-172,126)
  }
  if(preview){cone(X+104);cone(width-130);cone(width-66)}
  else for(let c of cones){let x=origin+c.x;if(x>-35&&x<width+35)cone(x,c.h)}
@@ -406,43 +425,34 @@ function world(){
 function warmArtwork(){
  g.save()
  g.beginPath();g.rect(0,0,0,0);g.clip()
- cone(0);skater();brokenEdge(0,0,1);craneBox(0,0);lowBeam(0,0)
+ cone(0);skater();brokenEdge(0,0,1);suspendedBeam(0,0,126);woodenCrate(0,0,78)
  finishMural(0);crashPrint()
  g.restore()
 }
 function hud(){
- g.drawImage(art,300,0,195,91,0,0,W,39)
- g.drawImage(art,0,0,295,110,0,0,105,39)
- const part=Math.min(1,p.x/finish),w=W*.31,l=(W-w)*.5-14
- if(endless)label(Math.floor(p.x/100)+' M   /   BEST '+best+' M',W*.46,25,13)
- else{
- rect(l,15,w,10,ink);rect(l+2,17,w-4,6,cream);rect(l,15,w*part,10,ink)
- label(Math.floor(part*100)+'%',l+w+7,26,15,ink,'left')
+ if(mode==='run'){
+  g.save()
+  g.translate(W-25,24)
+  g.fillStyle=ink;g.beginPath();g.arc(0,0,16,0,Math.PI*2);g.fill()
+  for(const left of [-6,2])rect(left,-7,4,14,cream)
+  g.restore()
  }
- if(['ready','pause','won','run'].includes(mode)){
-  rect(W-156,9,63,22,ink)
-  label('OPTIONS',W-124.5,24,11,cream)
- }
- g.save();g.translate(W-69,20)
- g.fillStyle=ink;g.fill(new Path2D('M-10 -4 H-6 L1 -10 V10 L-6 4 H-10Z'))
- g.strokeStyle=ink;g.lineWidth=2
- if(muted)g.stroke(new Path2D('M5 -4 L13 4 M13 -4 L5 4'))
- else g.stroke(new Path2D('M5 -5 Q10 0 5 5 M9 -8 Q17 0 9 8'))
- g.restore()
- if(mode==='pause'){g.fillStyle=ink;g.fill(new Path2D('M'+(W-30)+' 11 l15 9 -15 9Z'))}
- else for(let i of [30,21])rect(W-i,12,5,17,ink)
  if(['ready','won','pause'].includes(mode)){
   g.save();g.translate(W*.6,mode==='ready'?198:169);g.rotate(-.032)
   rect(-115,-44,230,86,ink)
   label(mode==='ready'?courseTitle:mode==='won'?'LINE CLEARED':'PAUSED',0,-12,25,cream)
   label(mode==='ready'?'TAP TO RIDE':mode==='won'?'TAP TO REPLAY':'TAP TO RESUME',0,15,18,orange)
-  label(mode==='ready'?'TAP TO JUMP':courseTitle+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
+  label(mode==='ready'?'TAP TO JUMP':(endless?Math.floor(p.x/100)+' M':courseTitle)+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
   g.restore()
   const by=mode==='ready'?266:237
   rect(W*.6-82,by-17,164,34,ink)
   label(customRide?'EDIT LINE':'LEVELS + CREATOR',W*.6,by+5,14,cream)
- }else if(mode==='crash'||(mode==='run'&&timer<.86&&attempt>1)){
-  label('ATTEMPT '+attempt+'   /   BEST '+best+(endless?' M':'%'),W/2,71,14)
+  if(mode==='pause'){
+   const mid=W*.6
+   rect(mid-103,264,99,34,ink);rect(mid+4,264,99,34,ink)
+   label(muted?'SOUND OFF':'SOUND ON',mid-53,286,13,cream)
+   label('OPTIONS',mid+53,286,13,cream)
+  }
  }
 }
 // A single printed splat expands on impact, then trails wet ink down the wall.
@@ -551,7 +561,7 @@ function draw(now){
  hud();requestAnimationFrame(draw)
 }
 Promise.all([art.decode(),ride.decode()]).then(()=>{
- skyline=backdrop(0,111,1672,227,39,76,.13)
+ skyline=backdrop(0,111,1672,227,0,115,.13)
  wall=backdrop(650,341,1022,320,115,194,.48,true)
  warmArtwork()
  requestAnimationFrame(draw)

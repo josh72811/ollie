@@ -76,8 +76,8 @@ assert.deepEqual(trial('t',x=>x>=400&&x<1290),{result:'won',jumps:4})
 assert.equal(trial('t',x=>x>=400&&x<450).result,'crash')
 assert.equal(trial('b',x=>x>=400).result,'crash')
 assert.deepEqual(trial('b',x=>x>=400&&x<1290||x>=1660&&x<1710),{result:'won',jumps:5})
-for(const a of 'sdpgthb'){
- for(const b of 'sdpgthb'){
+for(const a of 'sdpgthbw'){
+ for(const b of 'sdpgthbw'){
   engine.loadCourse(engine.phrase(a+'- '+b))
   assert.equal(play(0),'won',a+' then '+b)
  }
@@ -127,3 +127,17 @@ const blocked=fresh()
 while(blocked.state==='run')step(blocked,false)
 assert.equal(blocked.state,'crash')
 console.log('Custom terrain, crate chain, platform collisions and cone support passed')
+
+assert.deepEqual(trial('w',x=>x>=400&&x<700),{result:'won',jumps:2})
+assert.equal(trial('w',()=>false).result,'crash')
+assert.equal(trial('w',x=>x>=400&&x<450).result,'crash')
+engine.loadMap([{type:'wood',x:640,w:78,h:0}])
+const crateRide=fresh()
+let landed=false
+while(crateRide.state==='run'){
+ step(crateRide,crateRide.x>=410&&crateRide.x<450)
+ if(crateRide.on&&crateRide.y===64)landed=true
+}
+assert.ok(landed)
+assert.equal(crateRide.state,'won')
+console.log('Wooden crate landing and rebound passed')

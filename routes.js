@@ -3,7 +3,8 @@ const routes=el('routes'),editor=el('editor'),board=el('map')
 const pen=board.getContext('2d')
 const toolsList={
  cone:['Cone',58,'M6 21L15 1H21L30 21Z'],
- crate:['Crate',104,'M5 8L17 0H21L33 8H36V21H2V8ZM10 8H28L19 2Z'],
+ wood:['Crate',78,'M6 1H32V21H6ZM10 4L19 10L28 4ZM10 18H28L19 12ZM9 6V16L16 11ZM29 6L22 11L29 16Z'],
+ crate:['Lift',104,'M5 8L17 0H21L33 8H36V21H2V8ZM10 8H28L19 2Z'],
  platform:['Platform',200,'M1 7H37V12H1ZM4 14H34V22H4Z'],
  pit:['Pit',220,'M0 7H10V21H0ZM28 7H38V21H28Z'],
  beam:['Beam',126,'M7 0H10V6H28V0H31V6H37V14H1V6H7Z']
@@ -110,6 +111,10 @@ function bounds(o,map){
  const left=o.x-o.w/2
  if(o.type==='pit')return [left,-43,o.w,52]
  if(o.type==='beam')return [left,o.h+128,o.w,47]
+ if(o.type==='wood'){
+  const top=map.roads.find(r=>r.wood&&r.id===o.x)?.h??64
+  return [left,top-64,78,64]
+ }
  if(o.type==='cone'){
   const support=map.roads.find(r=>o.x>=r.a&&o.x<=r.b)
   return [left,support?.h??0,o.w,62]
@@ -145,6 +150,7 @@ function paintMap(){
    const [l,b,w,h]=bounds(o,map)
    const x=(l-offset)*z,y=baseline-(b+h)*z
    const unsupported=o.type==='cone'&&!map.roads.some(r=>o.x>=r.a&&o.x<=r.b)
+    ||o.type==='wood'&&!map.roads.some(r=>r.wood&&r.id===o.x&&r.b-r.a>=77.99)
    if(unsupported){rect(x,y,w*z,h*z,'#d02a2655');label('!',x+w*z/2,y+16,16,ink)}
    if(o.type==='pit'){
     rect(x,baseline+1,w*z,26,'#16151420')
@@ -161,6 +167,7 @@ function paintMap(){
    }
   }
  }finally{pen.restore();g=scene}
+ const unstable=items.some(o=>o.type==='wood'&&!map.roads.some(r=>r.wood&&r.id===o.x&&r.b-r.a>=77.99))
  const missing=map.cones.length!==items.filter(o=>o.type==='cone').length
  const resizeable=current&&['platform','pit'].includes(current.type)
  el('shorter').disabled=!resizeable||current.w<=80
@@ -169,8 +176,8 @@ function paintMap(){
  el('zoomIn').disabled=zoomIndex===zooms.length-1
  el('remove').disabled=!current
  el('undo').disabled=!undoStack[slot].length
- el('testRide').disabled=!items.length||missing
- el('hint').textContent=missing?'Move the red cone onto a solid surface.':
+ el('testRide').disabled=!items.length||missing||unstable
+ el('hint').textContent=unstable?'Place the crate fully on one surface.':missing?'Move the red cone onto a solid surface.':
   (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(resizeable?'Drag handles to resize':'Drag to move'):'Drag a piece onto the map. Swipe empty space to scroll.')
  Array.from(el('slots').children).forEach((b,i)=>b.classList.toggle('active',i===slot))
  for(const b of el('tools').children)b.classList.toggle('active',b.dataset.tool===tool)
@@ -186,7 +193,7 @@ function pick(pos){
    for(const side of [-1,1])if(Math.abs(x-o.x-side*w/2)*z<10)return {i,side}
   }
   if(x<l-margin||x>l+w+margin||y<b-margin||y>b+h+margin)continue
-  const rank=['pit','platform','crate','beam','cone'].indexOf(o.type)
+  const rank=['pit','platform','crate','wood','beam','cone'].indexOf(o.type)
   if(!hit||rank>=hit.rank)hit={i,rank}
  }
  return hit
