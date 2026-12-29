@@ -10,7 +10,7 @@ const toolsList={
 }
 const drafts=[[],[],[]],undoStack=[[],[],[]],offsets=[-120,-120,-120]
 let nextBeamId=1
-let slot=0,sel=-1,gesture=null,stored=true,zoomIndex=3,tool=null
+let slot=0,sel=-1,gesture=null,stored=true,zoomScale=.4,tool=null
 const zooms=[.12,.18,.28,.4,.47,.6,.8,1,1.25,1.6]
 const elevations=[0,0,0]
 function minWidth(o){return o.type==='girder'?40:80}
@@ -136,7 +136,7 @@ function bounds(o,map){
 function paintMap(){
  if(editor.hidden||!wall)return
  const items=drafts[slot],map=compileMap(items)
- const z=zooms[zoomIndex],offset=offsets[slot],span=mapW/z
+ const z=zoomScale,offset=offsets[slot],span=mapW/z
  const baseline=groundLine(z)
  const current=items[sel]
  const scene=g
@@ -195,8 +195,8 @@ function paintMap(){
  const canResize=resizable(current)
  el('shorter').disabled=!canResize||current.w<=minWidth(current)
  el('longer').disabled=!canResize
- el('zoomOut').disabled=zoomIndex===0
- el('zoomIn').disabled=zoomIndex===zooms.length-1
+ el('zoomOut').disabled=z<=zooms[0]
+ el('zoomIn').disabled=z>=zooms.at(-1)
  el('remove').disabled=!current
  el('undo').disabled=!undoStack[slot].length
  el('testRide').disabled=!items.length||missing||unstable
@@ -210,7 +210,7 @@ function paintMap(){
  for(const b of el('tools').children)b.classList.toggle('active',b.dataset.tool===tool)
 }
 function pick(pos){
- const z=zooms[zoomIndex],list=drafts[slot],map=compileMap(list)
+ const z=zoomScale,list=drafts[slot],map=compileMap(list)
  if(maxElevation(z)&&pos.y<16)return null
  const baseline=groundLine(z)
  const x=pos.x/z+offsets[slot],y=(baseline-pos.y)/z
@@ -229,14 +229,42 @@ function pick(pos){
 }
 function snap(x){return Math.round(x/10)*10}
 function minX(w){return 200+w/2}
+function fingers(points){
+ const [a,b]=points.values()
+ return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+}
+function startPinch(e){
+ e.preventDefault()
+ board.setPointerCapture(e.pointerId)
+ const {id,before,pos,previous}=gesture
+ // Preserve the draft reference used by a paused ride and its clear check.
+ drafts[slot].splice(0,drafts[slot].length,...before)
+ sel=previous
+ const points=new Map([[id,pos],[e.pointerId,mapPoint(e)]])
+ const {x,y,d}=fingers(points)
+ gesture={points,d,z:zoomScale,x:offsets[slot]+x/zoomScale,y:(groundLine(zoomScale)-y)/zoomScale}
+ paintMap()
+}
+function pinch(e){
+ if(!gesture.points.has(e.pointerId))return
+ gesture.points.set(e.pointerId,mapPoint(e))
+ const {x,y,d}=fingers(gesture.points)
+ zoomScale=Math.max(zooms[0],Math.min(zooms.at(-1),gesture.z*d/gesture.d))
+ zoomScale=zooms.find(v=>Math.abs(v-zoomScale)<.00001)??zoomScale
+ offsets[slot]=Math.max(-120,gesture.x-x/zoomScale)
+ panHeight(gesture.y+(y-street)/zoomScale,zoomScale)
+ paintMap()
+}
 function begin(e,kind){
+ if(gesture?.onMap&&!kind&&e.pointerType==='touch'&&e.pointerId!==gesture.id)return startPinch(e)
  if(gesture||!e.isPrimary||e.button!==0)return
  e.preventDefault()
  const pos=mapPoint(e),hit=kind||tool?null:pick(pos)
  const before=snapshot()
  const newType=kind||(!hit&&tool)
  const startOffset=offsets[slot]
- gesture={id:e.pointerId,pos,start:pos,before,kind:newType,hit,startOffset,startHeight:elevations[slot]}
+ gesture={id:e.pointerId,pos,start:pos,before,kind:newType,hit,startOffset,startHeight:elevations[slot],
+  onMap:!kind&&e.pointerType==='touch',previous:sel}
  e.currentTarget.setPointerCapture(e.pointerId)
  if(newType){
   const w=toolsList[newType][1]
@@ -259,9 +287,21 @@ function moveCargo(b,before,resize){
   if(o.mount===b.id)fitOnBeam(o,b,before[i].x+dx)
  })
 }
+function stackTarget(item,y){
+ // Ignore the moving crate so its previous position cannot support itself.
+ gesture.supports??=compileMap(drafts[slot].filter(o=>o!==item)).supports
+ let target,distance=Infinity
+ for(const [o,base] of gesture.supports){
+  if(o.type!=='wood'||Math.abs(o.x-item.x)>crateSize/2+5)continue
+  const top=base+crateSize
+  const delta=Math.abs(y-top)
+  if(delta<=crateSize&&delta<distance){target=o;distance=delta}
+ }
+ return target
+}
 function place(pos){
  const {before,kind,hit,start,startOffset}=gesture
- const z=zooms[zoomIndex]
+ const z=zoomScale
  const dx=(pos.x-start.x)/z
  if(!kind&&!hit){
   offsets[slot]=Math.max(-120,startOffset-dx)
@@ -285,6 +325,11 @@ function place(pos){
   }
   if(item.type==='girder')item.h=Math.min(floor,Math.max(floor-H+beamDepth,Math.round(rise+(kind?beamDepth/2:0))))
   if(item.type==='wood'||item.type==='cone'){
+   const crate=item.type==='wood'&&stackTarget(item,y)
+   if(crate){
+    item.x=crate.x;item.mount=crate.mount||null;item.h=crate.h
+    return
+   }
    // Aim at the beam or just above it. A drop below the beam targets the street.
    let target
    for(const b of drafts[slot]){
@@ -302,26 +347,31 @@ function edgePan(now){
  if(!gesture||!gesture.scrolling)return
  const pos=gesture.pos
  const dir=pos.x<24?-1:pos.x>mapW-24?1:0
- const vertical=gesture.hit?.side||!maxElevation(zooms[zoomIndex])?0:pos.y<18?1:pos.y>mapH-12?-1:0
+ const vertical=gesture.hit?.side||!maxElevation(zoomScale)?0:pos.y<18?1:pos.y>mapH-12?-1:0
  if((!dir&&!vertical)||pos.y<0||pos.y>mapH){gesture.scrolling=false;return}
  const dt=Math.max(0,Math.min(40,now-gesture.last))
  gesture.last=now
- offsets[slot]=Math.max(-120,offsets[slot]+dir*dt*.34/zooms[zoomIndex])
- panHeight(elevations[slot]+vertical*dt*.2/zooms[zoomIndex],zooms[zoomIndex])
+ offsets[slot]=Math.max(-120,offsets[slot]+dir*dt*.34/zoomScale)
+ panHeight(elevations[slot]+vertical*dt*.2/zoomScale,zoomScale)
  place(pos);paintMap()
 }
 function move(e){
+ if(gesture?.points)return pinch(e)
  if(gesture?.id!==e.pointerId)return
  gesture.pos=mapPoint(e)
  if(Math.hypot(gesture.pos.x-gesture.start.x,gesture.pos.y-gesture.start.y)<4)return
  gesture.moved=true
  if(sel>=0&&!gesture.scrolling&&(gesture.pos.x<24||gesture.pos.x>mapW-24||
-    maxElevation(zooms[zoomIndex])&&(gesture.pos.y<18||gesture.pos.y>mapH-12))){
+    maxElevation(zoomScale)&&(gesture.pos.y<18||gesture.pos.y>mapH-12))){
   gesture.scrolling=true;gesture.last=performance.now()
  }
  place(gesture.pos);paintMap()
 }
 function end(e){
+ if(gesture?.points?.has(e.pointerId)){
+  gesture=null
+  return
+ }
  if(gesture?.id!==e.pointerId)return
  const {before,kind,moved,startOffset}=gesture,pos=mapPoint(e)
  if(e.type==='pointercancel'||(kind&&(pos.y>mapH+5||pos.y< -5))){
@@ -343,7 +393,7 @@ function bindDrag(target,kind){
 bindDrag(board,null)
 board.onwheel=e=>{
  e.preventDefault()
- offsets[slot]=Math.max(-120,offsets[slot]+(e.deltaX||e.deltaY)/zooms[zoomIndex])
+ offsets[slot]=Math.max(-120,offsets[slot]+(e.deltaX||e.deltaY)/zoomScale)
  paintMap()
 }
 for(let i=0;i<3;i++)button(el('slots'),'LINE '+(i+1),()=>openEditor(i))
@@ -354,8 +404,9 @@ for(const [type,[title,,shape]] of Object.entries(toolsList)){
  b.dataset.tool=type;bindDrag(b,type)
 }
 function zoom(by){
- if(gesture||!zooms[zoomIndex+by])return
- const z=zooms[zoomIndex],piece=drafts[slot][sel]
+ const next=by>0?zooms.find(v=>v>zoomScale):zooms.findLast(v=>v<zoomScale)
+ if(gesture||!next)return
+ const z=zoomScale,piece=drafts[slot][sel]
  let center=offsets[slot]+mapW/2/z
  let focus=elevations[slot]?(groundLine(z)-mapH/2)/z:0
  if(piece){
@@ -363,8 +414,7 @@ function zoom(by){
   center=piece.x
   focus=piece.type==='platform'?b+h:b+h/2
  }
- zoomIndex+=by
- const next=zooms[zoomIndex]
+ zoomScale=next
  for(let i=0;i<elevations.length;i++)elevations[i]=Math.min(elevations[i],maxElevation(next))
  offsets[slot]=Math.max(-120,center-mapW/2/next)
  panHeight(focus-(street-mapH/2)/next,next)

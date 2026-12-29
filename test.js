@@ -269,3 +269,18 @@ approach.x=cues.at(-1)+1000
 step(approach,false)
 assert.ok(engine.beams.some(b=>b.h===180&&b.w===300))
 console.log('Section extraction, assembly, verified links and custom Endless passed')
+
+const stack=[{...oldCrate},{...oldCrate}]
+const tower=engine.compileMap(stack)
+assert.deepEqual([...tower.supports.values()],[0,64])
+assert.equal(tower.roads.find(r=>r.wood).h,128)
+const deckStack=engine.compileMap([...stack,{type:'platform',x:640,w:200,h:40}])
+assert.deepEqual([...deckStack.supports.values()],[40,104])
+const drop=fresh()
+Object.assign(drop,{x:640,y:129,base:30,t:.41,on:false})
+step(drop,false,undefined,tower)
+assert.ok(drop.on&&drop.y===128)
+const highStack=[...loadedBeam,{...loadedBeam[1]}]
+const copy=sharing.decodeLine(sharing.encodeLine('Stacks',highStack,[]))
+assert.deepEqual(engine.compileMap(copy.items).beams.filter(b=>b.wood).map(b=>b.h),[244,308])
+console.log('Crate stacks on streets, decks and shared beams passed')

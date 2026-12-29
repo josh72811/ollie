@@ -12,6 +12,8 @@ The map editor autosaves three lines in this browser. Drag a cone, wooden crate,
 
 Cones snap to the surface below them. Move any red unsupported cones onto solid ground before selecting **Ride**. Free placement allows impossible layouts, so playtest your jumps. Pause and choose **Edit Line** to go back. Older lines are imported on first use, with former launch sections converted to regular gaps.
 
+Drop a crate onto another crate to stack them on the street, on a platform or on a beam. Drag a crate away to separate it. Pinch the map with two fingers to zoom around their midpoint.
+
 ### Sections and sharing
 
 Open **Sections** in the editor. Name the whole line or enter a start and end in meters using the ruler. The range selects pieces by center and keeps beam assemblies and supporting platforms together. **Save** creates a snapshot in this browser. **Load** replaces the current line after confirmation. **Append** adds a copy five meters past the last piece. Both edits support **Undo**.

@@ -479,7 +479,10 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(const r of roads){
   let l=origin+r.a,b=r.b===Infinity?width+800:origin+r.b,y=floor-r.h
   if(b< -4||l>width+4)continue
-  if(r.wood){woodenCrate(l,y,b-l);y+=crateSize}
+  if(r.wood){
+   const base=y+(r.depth||crateSize)
+   for(;y<base;y+=crateSize)woodenCrate(l,y,b-l)
+  }
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
   rect(0,y,width,H,ink)
   for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<width;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
@@ -494,8 +497,8 @@ function terrain(roads,beams,cones,finish,origin,width,preview=false){
  for(let i=1;i<roads.length;i++){
   const a=roads[i-1],b=roads[i],x=origin+a.b,w=b.a-a.b
   if(w<.1||x>width+36||x+w< -36)continue
-  brokenEdge(x,floor-a.h+(a.wood?crateSize:0),1)
-  brokenEdge(x+w,floor-b.h+(b.wood?crateSize:0),-1)
+  brokenEdge(x,floor-a.h+(a.wood?a.depth||crateSize:0),1)
+  brokenEdge(x+w,floor-b.h+(b.wood?b.depth||crateSize:0),-1)
  }
  for(const b of beams){
   const x=origin+b.x

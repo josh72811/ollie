@@ -138,6 +138,15 @@ function coneSupport(x,spans,bars){
  return h
 }
 function compileMap(items){
+ // A column is encoded by ordinary crates sharing a center and support.
+ // Their order in the line is bottom to top, including after a link round trip.
+ const stacks=new Map(),level=new Map()
+ for(const o of items)if(o.type==='wood'){
+  const key=(o.mount||0)+':'+o.x
+  const n=stacks.get(key)||0
+  level.set(o,n)
+  stacks.set(key,n+1)
+ }
  const regions=items.filter(o=>o.type==='platform'||o.type==='pit'||o.type==='wood'&&!o.mount)
  const end=Math.max(900,...items.map(o=>o.x+o.w/2+460))
  const cuts=[...new Set([-800,end+1200,...regions.flatMap(o=>[o.x-o.w/2,o.x+o.w/2])])].sort((a,b)=>a-b)
@@ -152,11 +161,12 @@ function compileMap(items){
    else if(!deck||o.h>deck.h)deck=o
   }
   if(!deck&&open)continue
-  const h=(deck?.h||0)+(wood?crateSize:0)
+  const depth=wood?(level.get(wood)+1)*crateSize:0
+  const h=(deck?.h||0)+depth
   const id=wood?.x??deck?.x
   const last=spans.at(-1)
   if(last&&last.b===a&&last.h===h&&last.wood===!!wood&&(!wood||last.id===id))last.b=b
-  else spans.push({a,b,h,id,wood:!!wood})
+  else spans.push({a,b,h,id,wood:!!wood,depth})
  }
  const mounts=new Map(),supports=new Map()
  for(const o of items)if(o.type==='girder'){
@@ -171,12 +181,13 @@ function compileMap(items){
    if(b&&Math.abs(o.x-b.x)+(o.type==='wood'?o.w/2:0)<=b.w/2+.001)h=b.h
   }else if(o.type==='wood'){
    const r=spans.find(r=>r.wood&&r.id===o.x&&r.b-r.a>=o.w-.01)
-   if(r)h=r.h-crateSize
+   if(r)h=r.h-r.depth
   }else{
    // Older maps chose the cone's surface automatically.
    h=coneSupport(o.x,spans,o.mount===undefined?bars:[])
   }
   if(h===undefined)continue
+  if(o.type==='wood')h+=level.get(o)*crateSize
   supports.set(o,h)
   if(o.type==='cone')traffic.push({x:o.x,h})
  }
