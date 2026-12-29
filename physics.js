@@ -74,8 +74,28 @@ function append(notes){
   mark+=Number(token.slice(-3))
  }
 }
+// Custom sections start with their original run-up and leave a flat run-out.
+// Join the two street spans to avoid drawing a seam at the boundaries.
+let endlessSections=[]
+function appendSection(map){
+ const offset=mark
+ for(let i=0;i<map.roads.length;i++){
+  const r=map.roads[i]
+  const a=i?r.a+offset:start
+  if(i===map.roads.length-1)start=a
+  else roads.push({...r,a,b:r.b+offset})
+ }
+ for(const c of map.cones)cones.push({...c,x:c.x+offset})
+ for(const b of map.beams)beams.push({...b,x:b.x+offset})
+ mark=offset+map.finish+140
+}
 // Endless sections all begin and end at street height.
 function extend(){
+ if(endlessSections.length&&chunk%3===1){
+  appendSection(endlessSections[Math.floor(random()*endlessSections.length)])
+  chunk++
+  return
+ }
  const patterns=['s h w p s','u s g v p','s t s d','h g u s v d','g d h p s','s b d','d h t w','b s u d v h']
  const n=Math.min(patterns.length,3+chunk)
  const block=patterns[Math.floor(random()*n)].split(' ')
@@ -83,7 +103,8 @@ function extend(){
  append(phrase(block.map(c=>c+(random()<tight?'-':random()<.4?'.':'')).join(' ')))
  chunk++
 }
-function loadCourse(notes,rng=Math.random){
+function loadCourse(notes,rng=Math.random,sections=[]){
+ endlessSections=sections
  start=-800;height=0;mark=540;chunk=0;random=rng
  roads.length=cones.length=cues.length=beams.length=0
  if(notes){append(notes);finish=mark}
@@ -91,7 +112,7 @@ function loadCourse(notes,rng=Math.random){
  roads.push({a:start,b:finish+1200,h:height})
 }
 function grow(x){
- if(mark-x>1400 && cues.at(-1)>x+500)return
+ if(mark-x>1400 && (endlessSections.length||cues.at(-1)>x+500))return
  roads.pop()
  extend()
  roads.push({a:start,b:Infinity,h:height})
@@ -275,7 +296,9 @@ function hitsBeam(p,b){
   hitsBox(p,l+5,r-5,b.h-34,b.h-9)
 }
 const rearWheel=(71/296-.5)*86,frontWheel=(228/296-.5)*86
-function step(p,held,fx=()=>{}){
+const liveCourse={roads,beams,cones,get finish(){return finish}}
+function step(p,held,fx=()=>{},course=liveCourse){
+ const {roads,beams,cones,finish}=course
  if(p.state!=='run')return
  if(finish===Infinity)grow(p.x)
  if(p.on&&(held||p.buffer>0)){
@@ -313,4 +336,4 @@ function step(p,held,fx=()=>{}){
  if(p.y< -85)p.state='crash'
  if(p.x>=finish)p.state='won'
 }
-if(typeof module!=='undefined')module.exports={hitsBox,hitsCone,hitsBeam,upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}
+if(typeof module!=='undefined')module.exports={crateSize,hitsBox,hitsCone,hitsBeam,upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}

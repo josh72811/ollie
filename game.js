@@ -168,9 +168,10 @@ function fx(k){
 }
 function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
 function reset(){
+ resetRecording()
  pad.onclick=null
  quietWind();clock(0,false);acc=0;prevX=prevY=viewX=riderLift=0
- if(endless)loadCourse(null)
+ if(endless)loadCourse(null,Math.random,mixedSections())
  p=fresh();mode='run';held=false;dust=[];timer=0
 }
 function pause(){
@@ -213,7 +214,7 @@ function menuPress(e){
  if(action==='options'){openOptions();return}
  if(action==='sound'){toggleSound();return}
  if(overLevels(x,y)){
-  if(customRide)openEditor(slot);else openRoutes()
+  if(customRide)returnToEditor();else openRoutes()
  }else press(x,y)
 }
 // The drawing surface never participates in hit testing. Only menu screens
@@ -257,7 +258,7 @@ addEventListener('pointerup',inputEnd,{passive:true})
 addEventListener('pointercancel',inputEnd,{passive:true})
 if(slide)addEventListener('pointermove',inputSlide,{passive:true})
 onkeydown=e=>{
- if(e.repeat||options.open||routes.open)return
+ if(e.repeat||options.open||routes.open||library.open)return
  if(e.code==='KeyL'){unlock();openRoutes();return}
  if(e.code==='KeyO'){openOptions();return}
  if(['Space','ArrowUp','KeyW','Enter'].includes(e.code)){e.preventDefault();press(0,100)}
@@ -538,7 +539,7 @@ function hud(){
   g.restore()
   const by=mode==='ready'?266:237
   rect(W*.6-82,by-17,164,34,ink)
-  label(customRide?'EDIT LINE':'LEVELS + CREATOR',W*.6,by+5,14,cream)
+  label(customRide?returnLabel():'LEVELS + CREATOR',W*.6,by+5,14,cream)
   if(mode==='pause'){
    const mid=W*.6
    rect(mid-103,264,99,34,ink);rect(mid+4,264,99,34,ink)
@@ -600,7 +601,8 @@ function crashPrint(){
 }
 function update(){
  if(mode==='run'){
-  timer+=dt;step(p,held,fx)
+  timer+=dt;step(p,held,customRide?recordEffect:fx)
+  if(customRide&&p.state==='won')recordClear()
   if(p.state!=='run'){
    mode=p.state==='won'?'exit':p.state;timer=0;held=false;best=Math.max(best,endless?Math.floor(p.x/100):Math.floor(Math.min(1,p.x/finish)*100));save()
    if(mode==='crash'){effect('land');dust=[]}
@@ -653,7 +655,7 @@ function draw(now){
  const idle=mode==='ready'||mode==='pause'||mode==='won'
  if(idle!==!!pad.onclick)pad.onclick=idle?menuPress:null
  const key=idle?[mode,muted,best,attempt,courseTitle,canvas.width,canvas.height].join('|'):null
- if(routes.open||options.open||(idle&&idleFrame===key))return
+ if(routes.open||options.open||library.open||(idle&&idleFrame===key))return
  idleFrame=key
  resetTransform()
  world(viewX)

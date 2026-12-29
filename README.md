@@ -12,6 +12,14 @@ The map editor autosaves three lines in this browser. Drag a cone, wooden crate,
 
 Cones snap to the surface below them. Move any red unsupported cones onto solid ground before selecting **Ride**. Free placement allows impossible layouts, so playtest your jumps. Pause and choose **Edit Line** to go back. Older lines are imported on first use, with former launch sections converted to regular gaps.
 
+### Sections and sharing
+
+Open **Sections** in the editor. Name the whole line or enter a start and end in meters using the ruler. The range selects pieces by center and keeps beam assemblies and supporting platforms together. **Save** creates a snapshot in this browser. **Load** replaces the current line after confirmation. **Append** adds a copy five meters past the last piece. Both edits support **Undo**.
+
+Beat the current line with **Ride**, then choose **Edit Line → Share** to copy a link or use the device share sheet. Any edit locks sharing again. To share a saved section separately, beat it with its own **Ride** button. **Endless On** adds a cleared section to the local pool. Every third block starting with the second draws from that pool.
+
+Links contain the layout and winning jump timings. Opening one checks the replay locally before offering **Ride** or **Save Section**, leaving editor slots intact. This verifies playability without an account or server. The recipient earns their own clear to share from the editor or enable Endless. Links support up to 600 pieces within 1,000 meters. Keep a copy of important links outside the browser because clearing site data removes local designs.
+
 ## Local development
 
 With Node.js and npm installed, run `npm start` and open [the local game](http://127.0.0.1:5193/). No package downloads are needed. Restart after edits to rebuild the standalone file.

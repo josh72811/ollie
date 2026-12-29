@@ -51,7 +51,8 @@ loadCourse(levels[0].notes)
 function readBest(key){
  try{return Number(localStorage[key])||0}catch{return 0}
 }
-function useCourse(title,key,notes,custom=false){
+function useCourse(title,key,notes,custom=false,entry=null){
+ beginRecording(custom?notes:null,entry)
  unlock().catch(()=>{})
  routes.close()
  courseTitle=title;bestKey=key;best=readBest(key);customRide=custom
@@ -80,7 +81,9 @@ function openRoutes(){
   button(list,'<strong>'+title+'</strong><small>'+level.notes.length+' SECTIONS &nbsp; / &nbsp; BEST '+readBest(key)+'%</small>',
    ()=>useCourse(title,key,level.notes),key===bestKey?'active':'')
  })
- button(list,'<strong>ENDLESS</strong><small>BEST '+readBest('ollieEndlessV3')+' M</small>',()=>useCourse('ENDLESS','ollieEndlessV3',null),'dark')
+ const mixed=sections.filter(s=>s.mix).length
+ const key=mixed?'ollieMixBest':'ollieEndlessV3'
+ button(list,'<strong>ENDLESS</strong><small>'+(mixed?mixed+' CUSTOM / ':'')+'BEST '+readBest(key)+' M</small>',()=>useCourse('ENDLESS',key,null),'dark')
  button(list,'<strong>LEVEL CREATOR</strong><small>BUILD &amp; RIDE / 3 SLOTS</small>',()=>openEditor(slot),'dark')
  if(!routes.open)routes.showModal()
 }
@@ -101,6 +104,7 @@ function commit(before){
  persist()
 }
 function persist(){
+ forgetClear(slot)
  if(bestKey==='ollieCustom'+slot){
   customRide=false;mode='ready';endless=false;bestKey='ollieYardV3'
   best=readBest(bestKey);courseTitle='01 / THE YARD'
@@ -196,6 +200,8 @@ function paintMap(){
  el('remove').disabled=!current
  el('undo').disabled=!undoStack[slot].length
  el('testRide').disabled=!items.length||missing||unstable
+ el('lineShare').disabled=!lineClears[slot]
+ el('lineShare').textContent=lineClears[slot]?'SHARE':'BEAT TO SHARE'
  const tip=maxElevation(z)?'Drag empty space or the ruler to pan.':'Drag a piece onto the map. Swipe empty space to scroll.'
  const hint=unstable?'Widen the beam or place the crate fully on one surface.':missing?'Move the red cone onto a solid surface.':
   (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(canResize?'Width '+(current.w/100).toFixed(2)+'m / Drag ends':current.mount?'On beam':'Drag to move'):tip)
@@ -390,7 +396,7 @@ routes.oncancel=e=>{e.preventDefault();el('back').click()}
 
 // Some phones suppress the next synthesized click after a drag. Use pointer
 // release for the editor controls, retaining native clicks for keyboard/mouse.
-for(const group of [el('actions'),el('slots')]){
+for(const group of [el('actions'),el('slots'),el('lineTools')]){
  group.addEventListener('pointerup',event=>{
   if(event.pointerType!=='touch')return
   const b=event.target.closest('button')

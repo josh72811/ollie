@@ -245,3 +245,27 @@ while(crossing.state==='run')step(crossing,false)
 assert.equal(crossing.state,'crash')
 assert.ok(crossing.x<spike.x)
 console.log('Beam cargo, underpasses, crate landings and raised cones passed')
+
+const sharing=require('./library')
+const single=[{type:'cone',x:540,w:58,h:0,mount:null}]
+const activeFinish=engine.finish
+const link=sharing.encodeLine('Café',single,[120])
+assert.deepEqual(sharing.decodeLine(link),{name:'Café',items:single})
+for(const jumps of [[],[1],[120,121],[120,9999]]){
+ assert.throws(()=>sharing.decodeLine(sharing.encodeLine('Incomplete',single,jumps)))
+}
+assert.equal(engine.finish,activeFinish)
+assert.ok(sharing.wins(loadedBeam,[]))
+assert.throws(()=>sharing.unpack([[0,600,58,0,17]]))
+assert.throws(()=>sharing.unpack([[2,200000,300,0,0]]))
+const part=sharing.sliceLine(loadedBeam,660,700)
+assert.equal(part.length,3)
+const twice=sharing.appendItems(loadedBeam,part,()=>42)
+assert.equal(twice[5].mount,42)
+assert.equal(engine.compileMap(twice).supports.size,4)
+engine.loadCourse(null,()=>0,[underpass])
+const approach=fresh()
+approach.x=cues.at(-1)+1000
+step(approach,false)
+assert.ok(engine.beams.some(b=>b.h===180&&b.w===300))
+console.log('Section extraction, assembly, verified links and custom Endless passed')
