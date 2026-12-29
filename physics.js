@@ -1,16 +1,16 @@
-const speed=400, flight=.7, peak=101, cones=[], roads=[], cues=[], beams=[], ramps=[], signs=[]
+const speed=400, flight=.7, peak=101, cones=[], roads=[], cues=[], beams=[]
 const dt=1/120, bufferTime=.05
 let start,height,mark,finish,random,chunk
 // One symbol per obstacle or construction sequence. The suffix selects the run-up to the next jump.
-const types={s:'single',d:'pair',p:'pit',g:'gap',u:'up',v:'down',h:'beam',t:'stairs',b:'release',r:'ramp'}
+const types={s:'single',d:'pair',p:'pit',g:'gap',u:'up',v:'down',h:'beam',t:'stairs',b:'release'}
 function phrase(pattern){
  return pattern.split(' ').map(t=>types[t[0]]+(t[0]==='v'?380:({'+':420,'-':280,'.':300}[t[1]]||340)))
 }
 const levels=[
- {name:'THE YARD',notes:phrase('s s. d+ p h s r t s u g v h d+ b p s- s u d v r d')},
- {name:'OVERPASS',notes:phrase('s u- s g u. d v p v t s. d+ h u g- u s- s v g v r d+ p t h s- d g+ u. d v d')},
- {name:'DOUBLE TIME',notes:phrase('s- s- d+ h d. p d b s- d. g d+ u- d. s- d v h d- s. p d+ r d. g- d b s- s- d+ d- d')},
- {name:'LAST TRAIN',notes:phrase('p. s- d r h u- g. u- d v s- p v b d. d+ t h u- u- g. d v p. d v s- d- d+ r b h d. p- d- d')}
+ {name:'THE YARD',notes:phrase('s s. d+ p h s g t s u g v h d+ b p s- s u d v g d')},
+ {name:'OVERPASS',notes:phrase('s u- s g u. d v p v t s. d+ h u g- u s- s v g v g d+ p t h s- d g+ u. d v d')},
+ {name:'DOUBLE TIME',notes:phrase('s- s- d+ h d. p d b s- d. g d+ u- d. s- d v h d- s. p d+ g d. g- d b s- s- d+ d- d')},
+ {name:'LAST TRAIN',notes:phrase('p. s- d g h u- g. u- d v s- p v b d. d+ t h u- u- g. d v p. d v s- d- d+ g b h d. p- d- d')}
 ]
 // The step spacing matches the first falling physics tick at the new height.
 function landingDistance(rise){
@@ -23,18 +23,10 @@ function construction(kind,spacing){
   mark+=spacing+80
   return
  }
- if(kind==='ramp'){
-  const lip=mark+76
-  ramps.push({a:lip-160,b:lip,h:height,rise:38})
-  roads.push({a:start,b:lip,h:height,ramp:true})
-  start=lip+268
-  mark=lip+landingDistance(-38)+spacing-80
-  return
- }
+
  // Three crane loads over a single open pit. Land on each before rebounding.
  const release=kind==='release'
  const takeoff=mark-140
- signs.push({x:takeoff+16,h:height,text:'HOLD'})
  roads.push({a:start,b:takeoff+53,h:height})
  let x=takeoff
  for(let i=1;i<=3;i++){
@@ -46,7 +38,6 @@ function construction(kind,spacing){
  const landing=x+landingDistance(-60)
  start=landing-81
  if(release){
-  signs.push({x:landing-76,h:height,text:'RELEASE'})
   cones.push({x:landing+280,h:height})
   cues.push(landing+140)
   mark=landing+280+spacing
@@ -55,7 +46,7 @@ function construction(kind,spacing){
 function append(notes){
  for(const token of notes){
   const kind=token.slice(0,-3)
-  if(['beam','ramp','stairs','release'].includes(kind)){
+  if(['beam','stairs','release'].includes(kind)){
    construction(kind,Number(token.slice(-3)))
    continue
   }
@@ -73,7 +64,7 @@ function append(notes){
 }
 // Endless sections all begin and end at street height.
 function extend(){
- const patterns=['s h s p s','u s g v r','s t s d','h g u s v d','r d h p s','s b d','d h t r','b s u d v h']
+ const patterns=['s h s p s','u s g v p','s t s d','h g u s v d','g d h p s','s b d','d h t g','b s u d v h']
  const n=Math.min(patterns.length,3+chunk)
  const block=patterns[Math.floor(random()*n)].split(' ')
  const tight=Math.min(.65,chunk*.07)
@@ -82,7 +73,7 @@ function extend(){
 }
 function loadCourse(notes,rng=Math.random){
  start=-800;height=0;mark=540;chunk=0;random=rng
- roads.length=cones.length=cues.length=beams.length=ramps.length=signs.length=0
+ roads.length=cones.length=cues.length=beams.length=0
  if(notes){append(notes);finish=mark}
  else{extend();finish=Infinity}
  roads.push({a:start,b:finish+1200,h:height})
@@ -94,10 +85,43 @@ function grow(x){
  roads.push({a:start,b:Infinity,h:height})
  while(roads.length>1&&roads[0].b<x-900)roads.shift()
  while(cones.length&&cones[0].x<x-900)cones.shift()
- for(const list of [beams,ramps,signs]){
-  while(list.length&&(list[0].x??list[0].b)<x-900)list.shift()
- }
+ while(beams.length&&beams[0].x<x-900)beams.shift()
  while(cues.length&&cues[0]<x-900)cues.shift()
+}
+// The editor and game share the exact same terrain and obstacle coordinates.
+function compileMap(items){
+ const regions=items.filter(o=>['platform','pit','crate'].includes(o.type))
+ const end=Math.max(900,...items.map(o=>o.x+o.w/2+460))
+ const cuts=[...new Set([-800,end+1200,...regions.flatMap(o=>[o.x-o.w/2,o.x+o.w/2])])].sort((a,b)=>a-b)
+ const spans=[],traffic=[],bars=[]
+ for(let i=1;i<cuts.length;i++){
+  const a=cuts[i-1],b=cuts[i],mid=(a+b)/2
+  let open=false,deck
+  for(const o of regions){
+   if(Math.abs(o.x-mid)>=o.w/2)continue
+   if(o.type==='pit')open=true
+   else if(!deck||o.h>deck.h)deck=o
+  }
+  if(!deck&&open)continue
+  const h=deck?.h||0,box=deck?.type==='crate'
+  const last=spans.at(-1)
+  if(last&&last.b===a&&last.h===h&&last.box===box&&(!box||last.id===deck.x))last.b=b
+  else spans.push({a,b,h,box,id:deck?.x})
+ }
+ for(const o of items){
+  if(o.type==='cone'){
+   const r=spans.find(r=>r.a<=o.x&&r.b>=o.x)
+   if(r)traffic.push({x:o.x,h:r.h})
+  }
+  if(o.type==='beam')bars.push({x:o.x,h:o.h})
+ }
+ return {roads:spans,cones:traffic,beams:bars,finish:end}
+}
+function loadMap(items){
+ const map=compileMap(items)
+ roads.length=cones.length=beams.length=cues.length=0
+ roads.push(...map.roads);cones.push(...map.cones);beams.push(...map.beams)
+ finish=map.finish
 }
 loadCourse(levels[0].notes)
 // Estimate the phone's actual frame interval. Limit isolated stalls and repay
@@ -129,16 +153,14 @@ function step(p,held,fx=()=>{}){
  p.buffer-=dt;
  let prev=p.y
  p.x+=speed*dt
- let ground=roads.find(r=>p.x+18>=r.a&&p.x-18<=r.b)
- const ramp=ramps.find(r=>p.x>=r.a&&p.x<r.b+speed*dt)
- const surface=ramp?ramp.h+ramp.rise*Math.min(1,(p.x-ramp.a)/(ramp.b-ramp.a)):ground?.h
- if(p.on&&ramp){
-  p.y=surface
-  if(p.x>=ramp.b){
-   p.on=false;p.t=0;p.base=p.y;fx('pop')
-  }
+ let ground
+ for(const r of roads){
+  if(r.a>p.x+18)break
+  if(r.b>=p.x-18&&(!ground||r.h>ground.h))ground=r
  }
- if(p.on&&!ground){p.on=false;p.t=flight/2;p.base=p.y-peak}
+ const surface=ground?.h
+ if(p.on&&ground&&surface>p.y+.01){p.state='crash';return}
+ if(p.on&&(!ground||surface<p.y-.01)){p.on=false;p.t=flight/2;p.base=p.y-peak}
  if(!p.on){
   p.t+=dt
   let f=p.t/flight
@@ -162,4 +184,4 @@ function step(p,held,fx=()=>{}){
  if(p.y< -85)p.state='crash'
  if(p.x>=finish)p.state='won'
 }
-if(typeof module!=='undefined')module.exports={frameClock,beams,ramps,signs,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}
+if(typeof module!=='undefined')module.exports={frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}

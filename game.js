@@ -1,10 +1,11 @@
-const canvas=document.querySelector('canvas'),g=canvas.getContext('2d',{alpha:false})
+const canvas=document.querySelector('canvas')
+let g=canvas.getContext('2d',{alpha:false})
 const H=340,floor=309,ink='#161514',cream='#fff4e6',orange='#fc6907'
 let W,X,scale,p=fresh(),mode='ready',held=false,attempt=1,best=0,timer=0,dust=[],muted=false
 try{best=Number(localStorage.ollieYardV3)||0;muted=localStorage.ollieMuted==='yes'}catch{}
 let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieYardV3',endless=false,customRide=false
 let prevX=0,prevY=0,viewX=0,viewY=0
-let viewport
+let viewport,idleFrame
 function resize(){
  const w=innerWidth,h=innerHeight
  if(!w||!h)return
@@ -16,15 +17,17 @@ function resize(){
   if(!dx&&!dy&&viewport.dpr===devicePixelRatio)return
   if(['run','exit','crash'].includes(mode)&&dx<viewport.w*.18&&dy<viewport.h*.25)return
  }
+ idleFrame=null
  portrait=rotated
  const width=Math.max(innerWidth,innerHeight),height=Math.min(innerWidth,innerHeight)
  const style=document.documentElement.style
  style.setProperty('--turn',portrait?'90deg':'0deg')
+ style.setProperty('--editfit',Math.min(2,width/658,height/329))
  style.setProperty('--fit',Math.min(1.35,width/575,height/333))
  W=Math.max(570,Math.min(880,H*width/height))
  X=W*.254
  const css=Math.min(width/W,height/H)
- scale=Math.min(2,css*devicePixelRatio)
+ scale=Math.min(1.6,css*devicePixelRatio)
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
  canvas.style.width=W*css+'px';canvas.style.height=H*css+'px'
  const cw=css*(portrait?H:W),ch=css*(portrait?W:H)
@@ -218,10 +221,7 @@ const flicks=new Path2D('M-48 -17 Q-66 -28 -69 -25 Q-70 -22 -48 -17 M-49 -13 Q-7
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
 function skater(){
  g.save();g.translate(riderX(),floor-viewY)
- if(p.on){
-  const slope=ramps.find(r=>viewX>=r.a&&viewX<=r.b)
-  if(slope)g.rotate(-Math.atan(slope.rise/(slope.b-slope.a)))
- }
+
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
  if(!p.on && p.t<flight){
   g.fillStyle=ink;g.fill(flicks)
@@ -260,7 +260,7 @@ function print(key,x,y,w,h,paint){
   function fill(path,color=ink){ctx.fillStyle=color;ctx.fill(new Path2D(path))}
   ctx.save();paint(ctx,fill,rnd);ctx.restore()
   ctx.globalCompositeOperation='destination-out'
-  for(let i=0;i<w*h*.32;i++){
+  for(let i=0;i<w*h*.15;i++){
    ctx.globalAlpha=.25+rnd()*.65
    ctx.fillRect(rnd()*w,rnd()*h,rnd()*.8,rnd()*1.2)
   }
@@ -331,9 +331,9 @@ function rigging(x,y,span){
  })
  g.restore()
 }
-function craneBox(x,y,n){
+function craneBox(x,y){
  rigging(x,y,43)
- print('cargo'+n,x-54,y-4,108,52,(c,fill)=>{
+ print('cargo',x-54,y-4,108,52,(c,fill)=>{
   fill('M1 4H107V48H1Z')
   fill('M5 10H103V44H5Z','#68635b')
   for(let i=0;i<7;i++){
@@ -348,8 +348,7 @@ function craneBox(x,y,n){
    c.fillStyle=cream
    for(const v of [10,38])c.fillRect(edge+4,v,4,4)
   }
-  fill('M33 13H75V40H33Z',cream)
-  c.fillStyle=ink;c.font='bold 21px monospace';c.fillText('0'+n,41,34)
+  fill('M15 11H22L93 40H85Z M86 11H94L22 40H15Z',cream)
  })
 }
 function lowBeam(x,y){
@@ -364,36 +363,18 @@ function lowBeam(x,y){
    c.restore()
   }
   c.restore()
-  fill('M29 10H97V39H29Z')
-  c.fillStyle=cream;c.font='italic 900 16px Arial';c.textAlign='center';c.fillText('LOW',63,30)
+
   for(const edge of [4,118])for(const v of [8,39]){c.fillStyle=cream;c.fillRect(edge,v,3,3)}
  })
 }
-function kicker(x,y){
- print('kicker',x,y-40,162,43,(c,fill)=>{
-  fill('M0 39L160 2V42H0Z')
-  fill('M45 34L157 8V37H45Z',cream)
-  fill('M65 33L102 24L88 34Z M98 34L112 22L127 34Z M120 20L151 13L136 33Z M152 20L152 34H143Z')
-  fill('M2 39L157 3V5L2 41Z',cream)
- })
-}
-function instruction(x,y,text){
- print(text,x-47,y-14,94,30,(c,fill)=>{
-  fill('M2 6L93 1L89 6L93 24L0 29L4 22Z')
-  c.rotate(-.05);c.fillStyle=cream;c.textAlign='center';c.font='900 italic 15px Arial';c.fillText(text,46,23)
- })
-}
-function world(){
- rect(0,0,W,H,cream)
- skyline(viewX);wall(viewX)
-
- for(let r of roads){
-  let l=X+r.a-viewX,b=X+r.b-viewX,y=floor-r.h
-  if(b<0||l>W)continue
-  if(r.box){craneBox((l+b)/2,y,r.box);continue}
+function terrain(roads,beams,cones,finish,origin,width,preview=false){
+ for(const r of roads){
+  let l=origin+r.a,b=r.b===Infinity?width+800:origin+r.b,y=floor-r.h
+  if(b< -4||l>width+4)continue
+  if(r.box){craneBox((l+b)/2,y);continue}
   g.save();g.beginPath();g.rect(l,y,b-l,H-y);g.clip()
-  rect(0,y,W,H,ink)
-  for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<W;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
+  rect(0,y,width,H,ink)
+  for(let i=l+Math.max(0,Math.floor(-l/520))*520;i<b&&i<width;i+=520)if(i+520>0)g.drawImage(art,0,876,1672,65,i,y,521,28)
   if(r.h){
    g.drawImage(art,690,429,610,201,l,y+14,b-l,90)
    rect(l,y+13,b-l,3,ink)
@@ -403,27 +384,31 @@ function world(){
   g.restore()
  }
  for(let i=1;i<roads.length;i++){
-  const a=roads[i-1],b=roads[i],x=X+a.b-viewX,w=b.a-a.b
-  if(x>W||x+w<0)continue
+  const a=roads[i-1],b=roads[i],x=origin+a.b,w=b.a-a.b
+  if(w<.1||x>width+36||x+w< -36)continue
   if(!a.box)brokenEdge(x,floor-a.h,1)
   if(!b.box)brokenEdge(x+w,floor-b.h,-1)
  }
- for(const r of ramps){
-  const x=X+r.a-viewX
-  if(x>-170&&x<W)kicker(x,floor-r.h)
- }
  for(const b of beams){
-  const x=X+b.x-viewX
-  if(x>-70&&x<W+70)lowBeam(x,floor-b.h-128)
+  const x=origin+b.x
+  if(x>-70&&x<width+70)lowBeam(x,floor-b.h-128)
  }
- for(const sign of signs){
-  const x=X+sign.x-viewX
-  if(x>-55&&x<W+55)instruction(x,floor-sign.h-43,sign.text)
- }
- if(mode==='ready'){cone(X+104);cone(W-130);cone(W-66)}
- else for(let c of cones){let x=X+c.x-viewX;if(x>-35&&x<W+35)cone(x,c.h)}
- let end=X+finish-viewX
- if(end<W+94)finishMural(end)
+ if(preview){cone(X+104);cone(width-130);cone(width-66)}
+ else for(let c of cones){let x=origin+c.x;if(x>-35&&x<width+35)cone(x,c.h)}
+ let end=origin+finish
+ if(end<width+94)finishMural(end)
+}
+function world(){
+ skyline(viewX);wall(viewX)
+ terrain(roads,beams,cones,finish,X-viewX,W,mode==='ready')
+}
+// Generate the high-grain stencils once before play, never on an approach.
+function warmArtwork(){
+ g.save()
+ g.beginPath();g.rect(0,0,0,0);g.clip()
+ cone(0);skater();brokenEdge(0,0,1);craneBox(0,0);lowBeam(0,0)
+ finishMural(0);crashPrint()
+ g.restore()
 }
 function hud(){
  g.drawImage(art,300,0,195,91,0,0,W,39)
@@ -451,7 +436,7 @@ function hud(){
   rect(-115,-44,230,86,ink)
   label(mode==='ready'?courseTitle:mode==='won'?'LINE CLEARED':'PAUSED',0,-12,25,cream)
   label(mode==='ready'?'TAP TO RIDE':mode==='won'?'TAP TO REPLAY':'TAP TO RESUME',0,15,18,orange)
-  label(mode==='ready'?'TAP TO JUMP   /   HOLD TO REPEAT':courseTitle+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
+  label(mode==='ready'?'TAP TO JUMP':courseTitle+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
   g.restore()
   const by=mode==='ready'?266:237
   rect(W*.6-82,by-17,164,34,ink)
@@ -529,7 +514,11 @@ function update(){
   }
   if(riderX()>W+52){mode='won';timer=0}
  }else if(mode==='crash'&&(timer+=dt)>.58){attempt++;reset()}
- if(mode!=='pause')dust=dust.filter(d=>{d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=500*dt;return (d.life-=dt)>0})
+ if(mode!=='pause')for(let i=dust.length-1;i>=0;i--){
+  const d=dust[i]
+  d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=500*dt
+  if((d.life-=dt)<=0)dust.splice(i,1)
+ }
 }
 let last=0,acc=0,volume=-1,musicLevel=-1
 const clock=frameClock()
@@ -551,6 +540,11 @@ function draw(now){
  if(music&&musicLevel!==level){
   musicLevel=level;music.gain.setTargetAtTime(level,ac.currentTime,.04)
  }
+ // Avoid redrawing an unchanged full-screen texture behind menus and idle screens.
+ const idle=mode==='ready'||mode==='pause'||mode==='won'
+ const key=idle?[mode,muted,best,attempt,courseTitle,canvas.width,canvas.height].join('|'):null
+ if(routes.open||options.open||(idle&&idleFrame===key)){requestAnimationFrame(draw);return}
+ idleFrame=key
  world()
  if(mode==='crash')crashPrint();else if(mode!=='won')skater()
  for(let d of dust)rect(d.x,d.y,d.r,d.r,ink)
@@ -559,5 +553,6 @@ function draw(now){
 Promise.all([art.decode(),ride.decode()]).then(()=>{
  skyline=backdrop(0,111,1672,227,39,76,.13)
  wall=backdrop(650,341,1022,320,115,194,.48,true)
+ warmArtwork()
  requestAnimationFrame(draw)
 })

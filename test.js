@@ -72,18 +72,17 @@ function trial(pattern,input){
 }
 assert.equal(trial('h',()=>false).result,'won')
 assert.equal(trial('h',x=>x>=400).result,'crash')
-assert.deepEqual(trial('r',()=>false),{result:'won',jumps:1})
 assert.deepEqual(trial('t',x=>x>=400&&x<1290),{result:'won',jumps:4})
 assert.equal(trial('t',x=>x>=400&&x<450).result,'crash')
 assert.equal(trial('b',x=>x>=400).result,'crash')
 assert.deepEqual(trial('b',x=>x>=400&&x<1290||x>=1660&&x<1710),{result:'won',jumps:5})
-for(const a of 'sdpgthbr'){
- for(const b of 'sdpgthbr'){
+for(const a of 'sdpgthb'){
+ for(const b of 'sdpgthb'){
   engine.loadCourse(engine.phrase(a+'- '+b))
   assert.equal(play(0),'won',a+' then '+b)
  }
 }
-console.log('Crate rebounds, early release, overholding, low beams and auto ramps passed')
+console.log('Crate rebounds, early release, overholding, and beams passed')
 
 for(const hz of [60,90,120,144]){
  const tick=engine.frameClock(),interval=1000/hz
@@ -105,3 +104,26 @@ for(let frame=0;frame<300;frame++){
 }
 assert.ok(Math.abs(real-simulated)<1e-6)
 console.log('Frame pacing recovers dropped frames and refresh-rate changes')
+
+const construction=[
+ {type:'pit',x:700,w:650,h:0},
+ {type:'crate',x:570,w:104,h:20},
+ {type:'crate',x:840,w:104,h:40},
+ {type:'platform',x:1390,w:260,h:50},
+ {type:'cone',x:1410,w:58,h:0},
+ {type:'beam',x:1850,w:126,h:0}
+]
+const layout=engine.compileMap(construction)
+assert.equal(layout.cones[0].h,50)
+assert.equal(layout.roads.filter(r=>r.box).length,2)
+assert.equal(layout.beams.length,1)
+assert.equal(engine.compileMap([...construction,{type:'cone',x:700,w:58,h:0}]).cones.length,1)
+engine.loadMap(construction.slice(0,3))
+const ride=fresh()
+while(ride.state==='run')step(ride,ride.x>=300&&ride.x<900)
+assert.equal(ride.state,'won')
+engine.loadMap([{type:'platform',x:600,h:50,w:200}])
+const blocked=fresh()
+while(blocked.state==='run')step(blocked,false)
+assert.equal(blocked.state,'crash')
+console.log('Custom terrain, crate chain, platform collisions and cone support passed')

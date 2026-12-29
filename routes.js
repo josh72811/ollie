@@ -1,37 +1,41 @@
 const el=id=>document.getElementById(id)
-const routes=el('routes'),editor=el('editor'),strip=el('strip')
-let constructionTools=false
+const routes=el('routes'),editor=el('editor'),board=el('map')
+const pen=board.getContext('2d')
 const toolsList={
- h:['Low beam','M8 0H10V5H28V0H30V5H36V12H2V5H8Z'],
- r:['Ramp','M0 21L36 3V21Z'],
- t:['Stairs','M0 17H11V22H0ZM13 10H24V15H13ZM26 3H37V8H26Z'],
- b:['Release','M0 15H9V21H0ZM10 9H19V15H10ZM20 3H29V9H20ZM30 21L34 11L38 21Z'],
- s:['Cone','M8 20L16 1H21L30 20Z'],
- d:['Double','M1 20L8 2H12L19 20ZM20 20L27 2H31L38 20Z'],
- g:['Gap','M0 10H13V21H0ZM25 10H38V21H25Z'],
- p:['Pit','M0 10H7V21H0ZM31 10H38V21H31Z'],
- u:['Up','M0 15H13V21H0ZM24 3H38V21H24Z'],
- v:['Down','M0 3H13V21H0ZM24 15H38V21H24Z']
+ cone:['Cone',58,'M6 21L15 1H21L30 21Z'],
+ crate:['Crate',104,'M5 8L17 0H21L33 8H36V21H2V8ZM10 8H28L19 2Z'],
+ platform:['Platform',200,'M1 7H37V12H1ZM4 14H34V22H4Z'],
+ pit:['Pit',220,'M0 7H10V21H0ZM28 7H38V21H28Z'],
+ beam:['Beam',126,'M7 0H10V6H28V0H31V6H37V14H1V6H7Z']
 }
-const distances={'-':'CHAIN','.':'CLOSE','':'NORMAL','+':'WIDE'}
-const drafts=[[],[],[]],historyBySlot=[[],[],[]]
-let slot=0,cursor=-1,stored=true
-function heights(tokens){
- let h=0
- for(const t of tokens){
-  if(typeof t!=='string'||!/^[sdgpuvhtrb][.+-]?$/.test(t))return -1
-  if(h&&'tbr'.includes(t[0]))return -1
-  h+=t[0]==='u'?1:t[0]==='v'?-1:0
-  if(h<0||h>2)return -1
+const drafts=[[],[],[]],undoStack=[[],[],[]],offsets=[-120,-120,-120]
+let slot=0,sel=-1,gesture=null,stored=true,zoomIndex=1,tool=null
+const zooms=[.28,.48,.6]
+function legacy(line){
+ if(!Array.isArray(line)||!line.length||line.length>96||!line.every(t=>typeof t==='string'&&/^[sdgpuvhtrb][.+-]?$/.test(t)))return []
+ const out=[]
+ const rise=line.reduce((h,t)=>h+(t[0]==='u'?1:t[0]==='v'?-1:0),0)
+ // Rebuild the previous routes once. A former launcher becomes a normal jumpable pit.
+ loadCourse(phrase(line.map(t=>t.replace(/^r/,'g')).concat(Array(Math.max(0,rise)).fill('v')).join(' ')))
+ let prev
+ for(const r of roads){
+  if(r.box){out.push({type:'crate',x:(r.a+r.b)/2,w:104,h:r.h});continue}
+  if(prev)out.push({type:'pit',x:(prev.b+r.a)/2,w:r.a-prev.b,h:0})
+  if(r.h)out.push({type:'platform',x:(r.a+r.b)/2,w:r.b-r.a,h:r.h})
+  prev=r
  }
- return h
+ for(const c of cones)out.push({...c,w:58,type:'cone'})
+ for(const b of beams)out.push({...b,w:126,type:'beam'})
+ return out
 }
 for(let i=0;i<3;i++){
  try{
-  const data=JSON.parse(localStorage.getItem('ollieDraft'+i))
-  if(Array.isArray(data)&&data.length<=96&&heights(data)>=0)drafts[i]=data
+  const data=JSON.parse(localStorage.getItem('ollieMap'+i))
+  if(Array.isArray(data)&&data.every(o=>o&&Object.hasOwn(toolsList,o.type)&&[o.x,o.h,o.w].every(Number.isFinite)&&o.w>0))drafts[i]=data
+  else drafts[i]=legacy(JSON.parse(localStorage.getItem('ollieDraft'+i)))
  }catch{stored=false}
 }
+loadCourse(levels[0].notes)
 function readBest(key){
  try{return Number(localStorage[key])||0}catch{return 0}
 }
@@ -40,7 +44,8 @@ function useCourse(title,key,notes,custom=false){
  routes.close()
  courseTitle=title;bestKey=key;best=readBest(key);customRide=custom
  endless=!notes
- if(!endless)loadCourse(notes)
+ if(custom)loadMap(notes)
+ else if(!endless)loadCourse(notes)
  attempt=1;reset()
 }
 function button(parent,text,action,style=''){
@@ -49,8 +54,10 @@ function button(parent,text,action,style=''){
  return b
 }
 function openRoutes(){
+ gesture=null
  if(mode==='run')pause()
  if(!['ready','pause','won'].includes(mode))return
+ routes.classList.remove('editing')
  editor.hidden=true
  const list=el('levels')
  list.hidden=false;list.replaceChildren()
@@ -67,68 +74,253 @@ function openRoutes(){
 }
 function openEditor(i){
  if(!routes.open)openRoutes()
- slot=i;cursor=drafts[i].length-1
+ slot=i;sel=-1;tool=null;gesture=null
+ routes.classList.add('editing')
  el('levels').hidden=true;editor.hidden=false
- el('routeTitle').textContent='LEVEL CREATOR'
- renderEditor()
+ el('routeTitle').textContent='MAP EDITOR'
+ paintMap()
 }
-function edit(next,index,undo=false){
- const h=historyBySlot[slot]
- if(heights(next)<0){
-  el('hint').textContent='Keep platforms between ground and two steps high.'
-  return
+function snapshot(){return drafts[slot].map(o=>({...o}))}
+function commit(before){
+ if(JSON.stringify(before)===JSON.stringify(drafts[slot]))return
+ const stack=undoStack[slot]
+ stack.push(before)
+ if(stack.length>60)stack.shift()
+ persist()
+}
+function persist(){
+ if(bestKey==='ollieCustom'+slot){
+  customRide=false;mode='ready';endless=false;bestKey='ollieYardV3'
+  best=readBest(bestKey);courseTitle='01 / THE YARD'
+  loadCourse(levels[0].notes);p=fresh();prevX=prevY=0;dust=[]
  }
- if(!undo){
-  h.push([drafts[slot],cursor])
-  if(h.length>96)h.shift()
- }
- drafts[slot]=next;cursor=index
  try{
-  localStorage.setItem('ollieDraft'+slot,JSON.stringify(next))
-  if(bestKey==='ollieCustom'+slot){customRide=false;mode='ready';endless=false;bestKey='ollieYardV3';best=readBest(bestKey);courseTitle='01 / THE YARD';loadCourse(levels[0].notes);p=fresh();prevX=prevY=0;dust=[]}
+  localStorage.setItem('ollieMap'+slot,JSON.stringify(drafts[slot]))
   localStorage.removeItem('ollieCustom'+slot)
   stored=true
  }catch{stored=false}
- renderEditor()
 }
-function icon(k){
- return '<svg viewBox="0 0 38 22"><path d="'+toolsList[k][1]+'"/></svg>'
+const mapW=644,mapH=164,baseline=134
+function mapPoint(e){
+ const r=board.getBoundingClientRect()
+ const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
+ return {x:(portrait?v:u)*mapW,y:(portrait?1-u:v)*mapH}
 }
-function renderEditor(){
- const line=drafts[slot],selected=line[cursor]
- for(const key of ['slots','strip','tools'])el(key).replaceChildren()
- drafts.forEach((d,i)=>button(el('slots'),'LINE '+(i+1)+' / '+d.length,()=>openEditor(i),slot===i?'active':''))
- button(strip,'START',()=>{cursor=-1;renderEditor()},cursor===-1?'active':'')
- line.forEach((t,i)=>{
-  const b=button(strip,icon(t[0])+'<small>'+distances[t.slice(1)]+'</small>',()=>{cursor=i;renderEditor()},cursor===i?'active':'')
-  b.setAttribute('aria-label',(i+1)+' '+toolsList[t[0]][0]+' '+distances[t.slice(1)])
- })
- const active=strip.children[cursor+1]
- strip.scrollLeft=active.offsetLeft-strip.offsetLeft-strip.clientWidth/2+25
- for(const k of (constructionTools?'hrtb':'sdgpuv')){
-  const next=line.slice()
-  next.splice(cursor+1,0,k)
-  button(el('tools'),icon(k)+toolsList[k][0],()=>edit(next,cursor+1)).disabled=heights(next)<0||line.length>=96
+function bounds(o,map){
+ const left=o.x-o.w/2
+ if(o.type==='pit')return [left,-43,o.w,52]
+ if(o.type==='beam')return [left,o.h+128,o.w,47]
+ if(o.type==='cone'){
+  const support=map.roads.find(r=>o.x>=r.a&&o.x<=r.b)
+  return [left,support?.h??0,o.w,62]
  }
- button(el('tools'),constructionTools?'BASIC':'MORE +',()=>{constructionTools=!constructionTools;renderEditor()},'dark')
- el('hint').textContent=constructionTools?
-  'Build ramps and stairs at street level. Release adds a cone after the stairs.':
-  (stored?'Autosaved here':'Session only')+' / '+(line.length===96?'Line full': 'Tap a tile, then add after it.')+' / '+(heights(line)?'Auto descent at end':'Up to 96 tiles')
- el('remove').disabled=!selected
- el('spacing').disabled=!selected||selected[0]==='v'||(cursor===line.length-1&&!heights(line))
- el('undo').disabled=!historyBySlot[slot].length
- el('testRide').disabled=!line.length
+ return [left,o.type==='crate'?o.h-44:0,o.w,o.type==='crate'?44:o.h]
 }
-el('remove').onclick=()=>edit(drafts[slot].filter((_,i)=>i!==cursor),cursor-1)
-el('spacing').onclick=()=>{
- const next=drafts[slot].slice(),t=next[cursor],keys=Object.keys(distances)
- next[cursor]=t[0]+keys[(keys.indexOf(t.slice(1))+1)%keys.length]
- edit(next,cursor)
+function paintMap(){
+ if(editor.hidden||!wall)return
+ const items=drafts[slot],map=compileMap(items)
+ const z=zooms[zoomIndex],offset=offsets[slot],span=mapW/z
+ const current=items[sel]
+ const scene=g
+ g=pen;g.save()
+ try{
+  g.setTransform(2,0,0,2,0,0)
+  rect(0,0,mapW,mapH,'#e8dece')
+  g.save()
+  g.scale(1.15,.50)
+  wall(Math.max(0,offset))
+  g.restore()
+  rect(0,0,mapW,mapH,'rgba(255,248,234,.54)')
+  for(let i=Math.ceil(offset/100)*100;i<offset+span;i+=100){
+   const x=(i-offset)*z
+   rect(x,0,.7,mapH,'#16151435')
+   if(i>=0)label(i/100+'m',x+3,12,10,ink,'left')
+  }
+  for(let i=0;i<6;i++)rect(0,baseline-i*20*z,mapW,.6,'#16151429')
+  g.save();g.translate(0,baseline-floor*z);g.scale(z,z)
+  terrain(map.roads,map.beams,map.cones,map.finish,-offset,span)
+  cut(ride,rider,306,441,296,382,-offset-43,floor-112,86,112)
+  g.restore()
+  for(const o of items){
+   const [l,b,w,h]=bounds(o,map)
+   const x=(l-offset)*z,y=baseline-(b+h)*z
+   const unsupported=o.type==='cone'&&!map.roads.some(r=>o.x>=r.a&&o.x<=r.b)
+   if(unsupported){rect(x,y,w*z,h*z,'#d02a2655');label('!',x+w*z/2,y+16,16,ink)}
+   if(o.type==='pit'){
+    rect(x,baseline+1,w*z,26,'#16151420')
+    rect(x+3,baseline+8,Math.max(0,w*z-6),2,'#16151470')
+   }
+   if(o===current){
+    g.strokeStyle=ink;g.lineWidth=4;g.strokeRect(x-2,y-2,w*z+4,h*z+4)
+    g.strokeStyle=orange;g.lineWidth=2;g.strokeRect(x-2,y-2,w*z+4,h*z+4)
+    if(['platform','pit'].includes(o.type)){
+     for(const edge of [x,x+w*z]){
+      rect(edge-5,y+h*z/2-9,10,18,ink);rect(edge-2,y+h*z/2-5,4,10,orange)
+     }
+    }
+   }
+  }
+ }finally{pen.restore();g=scene}
+ const missing=map.cones.length!==items.filter(o=>o.type==='cone').length
+ const resizeable=current&&['platform','pit'].includes(current.type)
+ el('shorter').disabled=!resizeable||current.w<=80
+ el('longer').disabled=!resizeable
+ el('zoomOut').disabled=zoomIndex===0
+ el('zoomIn').disabled=zoomIndex===zooms.length-1
+ el('remove').disabled=!current
+ el('undo').disabled=!undoStack[slot].length
+ el('testRide').disabled=!items.length||missing
+ el('hint').textContent=missing?'Move the red cone onto a solid surface.':
+  (stored?'Autosaved':'Session only')+' / '+(current?toolsList[current.type][0]+' at '+(current.x/100).toFixed(1)+'m  /  '+(resizeable?'Drag handles to resize':'Drag to move'):'Drag a piece onto the map. Swipe empty space to scroll.')
+ Array.from(el('slots').children).forEach((b,i)=>b.classList.toggle('active',i===slot))
+ for(const b of el('tools').children)b.classList.toggle('active',b.dataset.tool===tool)
 }
-el('undo').onclick=()=>edit(...historyBySlot[slot].pop(),true)
-el('testRide').onclick=()=>{
- const line=drafts[slot],out=line.concat(Array(heights(line)).fill('v'))
- useCourse('LINE '+(slot+1),'ollieCustom'+slot,phrase(out.join(' ')),true)
+function pick(pos){
+ const z=zooms[zoomIndex],list=drafts[slot],map=compileMap(list)
+ const x=pos.x/z+offsets[slot],y=(baseline-pos.y)/z
+ let hit=null
+ for(let i=0;i<list.length;i++){
+  const o=list[i],[l,b,w,h]=bounds(o,map)
+  const margin=5/z
+  if(i===sel&&['platform','pit'].includes(o.type)&&Math.abs(y-b-h/2)*z<14){
+   for(const side of [-1,1])if(Math.abs(x-o.x-side*w/2)*z<10)return {i,side}
+  }
+  if(x<l-margin||x>l+w+margin||y<b-margin||y>b+h+margin)continue
+  const rank=['pit','platform','crate','beam','cone'].indexOf(o.type)
+  if(!hit||rank>=hit.rank)hit={i,rank}
+ }
+ return hit
 }
+function snap(x){return Math.round(x/10)*10}
+function minX(w){return 200+w/2}
+function begin(e,kind){
+ if(gesture||!e.isPrimary||e.button!==0)return
+ e.preventDefault()
+ const pos=mapPoint(e),hit=kind?null:pick(pos)
+ const before=snapshot()
+ const newType=kind||(!hit&&tool)
+ const startOffset=offsets[slot]
+ gesture={id:e.pointerId,pos,start:pos,before,kind:newType,hit,startOffset}
+ e.currentTarget.setPointerCapture(e.pointerId)
+ if(newType){
+  const w=toolsList[newType][1]
+  sel=before.length
+  drafts[slot].push({type:newType,w,x:0,h:0})
+  place(pos)
+ }else sel=hit?.i??-1
+ paintMap()
+}
+function place(pos){
+ const {before,kind,hit,start,startOffset}=gesture
+ const z=zooms[zoomIndex]
+ const dx=(pos.x-start.x)/z
+ if(!kind&&!hit){
+  offsets[slot]=Math.max(-120,startOffset-dx)
+  return
+ }
+ const item=drafts[slot][sel],old=before[sel]
+ const x=offsets[slot]+Math.min(mapW,Math.max(0,pos.x))/z
+ const y=(baseline-pos.y)/z
+ if(hit?.side){
+  const anchor=old.x-hit.side*old.w/2
+  const end=Math.max(200,snap(x))
+  item.w=Math.max(80,(end-anchor)*hit.side)
+  item.x=anchor+hit.side*item.w/2
+ }else{
+  item.x=Math.max(minX(item.w),snap(kind?x:old.x+dx+offsets[slot]-startOffset))
+  const rise=kind?y:old.h+(start.y-pos.y)/z
+  if(item.type==='platform')item.h=Math.min(90,Math.max(20,snap(rise)))
+  if(item.type==='crate')item.h=Math.min(100,Math.max(20,snap(rise+(kind?22:0))))
+  if(item.type==='beam')item.h=Math.min(80,Math.max(0,snap(rise-(kind?150:0))))
+ }
+}
+// Continue scrolling while a dragged piece is held at either edge.
+function edgePan(now){
+ if(!gesture||!gesture.scrolling)return
+ const pos=gesture.pos
+ const dir=pos.x<24?-1:pos.x>mapW-24?1:0
+ if(!dir||pos.y<0||pos.y>mapH){gesture.scrolling=false;return}
+ const dt=Math.max(0,Math.min(40,now-gesture.last))
+ gesture.last=now
+ offsets[slot]=Math.max(-120,offsets[slot]+dir*dt*.34/zooms[zoomIndex])
+ place(pos);paintMap()
+ requestAnimationFrame(edgePan)
+}
+function move(e){
+ if(gesture?.id!==e.pointerId)return
+ gesture.pos=mapPoint(e)
+ if(Math.hypot(gesture.pos.x-gesture.start.x,gesture.pos.y-gesture.start.y)<4)return
+ gesture.moved=true
+ if(sel>=0&&!gesture.scrolling&&(gesture.pos.x<24||gesture.pos.x>mapW-24)){
+  gesture.scrolling=true;gesture.last=performance.now();requestAnimationFrame(edgePan)
+ }
+ place(gesture.pos);paintMap()
+}
+function end(e){
+ if(gesture?.id!==e.pointerId)return
+ const {before,kind,moved,startOffset}=gesture,pos=mapPoint(e)
+ if(e.type==='pointercancel'||(kind&&(pos.y>mapH+5||pos.y< -5))){
+  drafts[slot]=before;sel=-1
+  offsets[slot]=startOffset
+  tool=!moved&&e.type!=='pointercancel'&&tool!==kind?kind:null
+ }else{
+  if(moved)place(pos)
+  commit(before);tool=null
+ }
+ gesture=null;paintMap()
+}
+function bindDrag(target,kind){
+ target.onpointerdown=e=>begin(e,kind)
+ target.onpointermove=move
+ target.onpointerup=target.onpointercancel=end
+}
+bindDrag(board,null)
+board.onwheel=e=>{
+ e.preventDefault()
+ offsets[slot]=Math.max(-120,offsets[slot]+(e.deltaX||e.deltaY)/zooms[zoomIndex])
+ paintMap()
+}
+for(let i=0;i<3;i++)button(el('slots'),'LINE '+(i+1),()=>openEditor(i))
+for(const [type,[title,,shape]] of Object.entries(toolsList)){
+ const b=button(el('tools'),'<svg viewBox="0 0 38 22"><path d="'+shape+'"/></svg>'+title,e=>{
+  if(!e.detail){tool=type;paintMap()}
+ })
+ b.dataset.tool=type;bindDrag(b,type)
+}
+function zoom(by){
+ const center=offsets[slot]+mapW/2/zooms[zoomIndex]
+ zoomIndex+=by
+ offsets[slot]=Math.max(-120,center-mapW/2/zooms[zoomIndex])
+ paintMap()
+}
+el('zoomIn').onclick=()=>zoom(1)
+el('zoomOut').onclick=()=>zoom(-1)
+function lengthen(amount){
+ const before=snapshot(),o=drafts[slot][sel]
+ o.w=Math.max(80,o.w+amount)
+ o.x=Math.max(minX(o.w),o.x)
+ commit(before);paintMap()
+}
+el('shorter').onclick=()=>lengthen(-40)
+el('longer').onclick=()=>lengthen(40)
+el('remove').onclick=()=>{
+ const before=snapshot()
+ drafts[slot].splice(sel,1);sel=-1;commit(before);paintMap()
+}
+el('undo').onclick=()=>{drafts[slot]=undoStack[slot].pop();sel=-1;persist();paintMap()}
+el('testRide').onclick=()=>useCourse('LINE '+(slot+1),'ollieCustom'+slot,drafts[slot],true)
 el('back').onclick=()=>editor.hidden?routes.close():openRoutes()
 routes.oncancel=e=>{e.preventDefault();el('back').click()}
+
+// Some phones suppress the next synthesized click after a drag. Use pointer
+// release for the editor controls, retaining native clicks for keyboard/mouse.
+for(const group of [el('actions'),el('slots')]){
+ group.addEventListener('pointerup',event=>{
+  if(event.pointerType!=='touch')return
+  const b=event.target.closest('button')
+  if(b&&document.elementFromPoint(event.clientX,event.clientY)===b)b.click()
+ })
+ group.addEventListener('click',event=>{
+  if(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents)event.stopImmediatePropagation()
+ },true)
+}

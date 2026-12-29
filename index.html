@@ -19,7 +19,7 @@ button:focus-visible{outline:3px solid #ef6921;outline-offset:-3px}
 footer{padding:6px 10px}
 #done{background:#151413;color:#fff4e3;transform:rotate(-2deg)}
 
-canvas,dialog{position:fixed;inset:50% auto auto 50%;margin:0;max-height:none;max-width:none;transform:translate(-50%,-50%) rotate(var(--turn,0deg))}
+#game,dialog{position:fixed;inset:50% auto auto 50%;margin:0;max-height:none;max-width:none;transform:translate(-50%,-50%) rotate(var(--turn,0deg))}
 dialog{width:390px;transform:translate(-50%,-50%) rotate(var(--turn,0deg)) scale(var(--fit,1));overflow:visible}
 #routes{width:552px}
 #routes button{font-size:13px;border:2px solid;justify-content:center;padding:0 10px}
@@ -36,27 +36,42 @@ dialog{width:390px;transform:translate(-50%,-50%) rotate(var(--turn,0deg)) scale
 #routes .hot{background:#ff792e;color:#151413}
 .row{display:flex;gap:5px;align-items:center}
 .row button{flex:1}
-#slots{margin-bottom:8px}
-#strip{background:#e6d8c7;border-block:2px solid;display:flex;align-items:center;gap:5px;height:70px;overflow-x:auto;touch-action:pan-x;scrollbar-width:thin}
-#strip *{touch-action:pan-x}
-#strip button{min-width:49px;flex-direction:column;height:54px;touch-action:pan-x}
-#strip small{font:10px monospace}
-#routes svg{height:21px;width:38px;fill:currentColor}
-#routes #tools button{flex-direction:column;height:52px;padding:0 4px;font-size:12px}
-#hint{font-size:11px;line-height:24px;text-align:center}
-#actions{margin-top:9px}
+
+#routes.editing{width:650px;transform:translate(-50%,-50%) rotate(var(--turn,0deg)) scale(var(--editfit,1))}
+#routes.editing header{padding:4px 9px;font-size:18px}
+#routes.editing header button{min-height:32px;border:0}
+#routes #editor{padding:0}
+#slots{display:flex;gap:5px}
+#slots button{color:inherit}
+#routes:not(.editing) #slots{display:none}
+#routes.editing button{min-height:36px;font-size:12px;padding:0 7px}
+#map{width:100%;height:164px;touch-action:none;cursor:grab;background:#e4d9c8}
+#map:active{cursor:grabbing}
+#tools{padding:4px 7px;gap:6px;border-block:2px solid #161514}
+#tools button,#tools *{touch-action:none;cursor:grab}
+#tools svg{pointer-events:none;width:34px;height:21px;margin-right:4px;fill:currentColor}
+#tools button{background:transparent}
+#routes #tools button{border:0}
+#routes #tools button.active{background:#ff792e}
+#actions{padding:4px 7px;background:#161514;color:#fff4e3}
+#routes #actions button{border:1px solid #746f68;font-size:12px}
+#routes #actions .hot{flex:1.5}
+#hint{font-size:11px;height:19px;line-height:19px;text-align:center}
 </style>
-<canvas aria-label="Ollie. Tap or press Space to jump. Hold to repeat. L for levels and creator. P to pause. M to mute."></canvas>
+<canvas id="game" aria-label="Ollie. Tap or press Space to jump. Hold to repeat. L for levels and creator. P to pause. M to mute."></canvas>
 <dialog aria-label="Music options"><header>OPTIONS <small>SOUNDTRACK</small></header>
 <div id="tracks"></div><footer><button id="cancel">CANCEL</button><button id="done">SAVE &amp; CLOSE</button></footer></dialog>
 <dialog id="routes" aria-label="Levels and creator">
-<header><span id="routeTitle">LEVELS</span><button id="back">BACK</button></header>
+<header><span id="routeTitle">LEVELS</span><div id="slots"></div><button id="back">BACK</button></header>
 <section class="grid" id="levels"></section>
 <section hidden id="editor">
-<div class="row" id="slots"></div>
-<div id="strip"></div>
+<canvas id="map" aria-label="Drag pieces onto the map or drag the map to scroll" width="1288" height="328"></canvas>
 <div id="hint" role="status"></div>
 <div class="row" id="tools"></div>
-<div class="row" id="actions"><button id="remove">DELETE</button><button id="spacing">SPACING</button><button id="undo">UNDO</button><button id="testRide" class="hot">RIDE</button></div>
+<div class="row" id="actions">
+<button id="zoomOut">ZOOM &minus;</button><button id="zoomIn">ZOOM +</button>
+<button id="shorter">NARROW</button><button id="longer">WIDEN</button>
+<button id="remove">DELETE</button><button id="undo">UNDO</button><button id="testRide" class="hot">&#9654; RIDE</button>
+</div>
 </section></dialog>
 <script src="physics.js"></script><script src="game.js"></script><script src="routes.js"></script></html>

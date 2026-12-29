@@ -6,9 +6,9 @@
 
 Tap **Levels + Creator** on the title or pause screen, or press L. Choose a course or ride Endless for a distance record. The landscape layout turns sideways when the screen is in portrait.
 
-The creator saves three lines in this browser. Select a tile to insert after it, or select Start to insert at the beginning. Spacing changes the distance to the next obstacle. Chain is an immediate rebound on flat ground. Downhill jumps have fixed spacing for the longer landing. Ride tests the current line, adding any descents needed to finish at street height.
+The map editor autosaves three lines in this browser. Drag a cone, crate, platform, pit or beam onto the map. Drag a piece to move it, or swipe empty space to pan. Select a pit or platform to drag its end handles. Zoom out to see more of the course. The finish follows the last piece.
 
-Select **More +** in the creator for construction sections. Roll under the hanging beams and let the ramps launch you. Hold jump from the broken edge through all three numbered crates. In a Release section, lift your finger during the jump off crate 03, land, then tap again to clear the cone. Cables are scenery.
+Cones snap to the surface below them. Move any red unsupported cones onto solid ground before selecting **Ride**. Free placement allows impossible layouts, so playtest your jumps. Pause and choose **Edit Line** to go back. Older lines are imported on first use, with former launch sections converted to regular gaps.
 
 ## Local development
 
