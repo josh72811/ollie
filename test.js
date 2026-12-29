@@ -29,18 +29,7 @@ for(const level of engine.levels){
  engine.loadCourse(level.notes)
  assert.equal(roads.at(-1).h,0)
  for(const shift of [-10,0,10])assert.equal(play(shift),'won')
- const rider=fresh()
- let target,i=0
- while(rider.state==='run'){
-  if(rider.x>=cues[i]){rider.buffer=bufferTime;i++}
-  const grounded=rider.on
-  step(rider,false)
-  if(grounded&&!rider.on)target=rider.base+engine.landingRise(rider)
-  if(!grounded&&rider.on)assert.equal(rider.y,target,level.name+' landing at '+rider.x)
- }
- assert.equal(rider.state,'won')
 }
-console.log('Visual jump arcs end at the collision heights of all four courses')
 for(const a of 'sdpgu'){
  for(const b of 'sdpguv'){
   if(b==='v'&&a!=='u')continue

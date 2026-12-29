@@ -8,16 +8,67 @@ let prevX=0,prevY=0,viewX=0,riderLift=0
 let viewport,idleFrame,touchScreen=navigator.maxTouchPoints>0
 // Optional local phone check. Sample callback gaps without reading canvas
 // pixels or updating the DOM while riding. Only summarize on pause.
-const motion=new URLSearchParams(location.search).has('motion')?
- {intervals:new Float32Array(1800),frames:0,jumps:0,resizes:0,previous:0,renderer:''}:null
+const flags=new URLSearchParams(location.search)
+const slide=flags.has('slide')
+const probe=flags.has('probe')?{
+ start:0,phase:-1,previous:0,results:[[],[],[]],
+ titles:['HANDS OFF','TAP REPEATEDLY','AUTO JUMPS  /  HANDS OFF']
+}:null
+const motion=flags.has('motion')||probe?
+ {intervals:new Float32Array(1800),frames:0,jumps:0,resizes:0,previous:0}:null
 function motionReport(){
  const times=motion.intervals.slice(0,Math.min(motion.frames,motion.intervals.length)).sort()
  if(!times.length)return
  const typical=times[Math.floor(times.length/2)]
  const slow=times.filter(ms=>ms>typical*1.5).length
  rect(W/2-175,38,350,52,ink)
- label(motion.renderer+'   /   '+motion.jumps+' JUMPS   /   '+motion.resizes+' RESIZES',W/2,59,12,cream)
- label(slow+' LATE CALLBACKS OF '+times.length+'   /   '+Math.round(times.at(-1))+' MS MAX GAP',W/2,78,12,orange)
+ label(motion.jumps+' JUMPS   /   '+motion.resizes+' RESIZES   /   '+Math.round(1000/typical)+' FPS MEDIAN',W/2,59,12,cream)
+ label(slow+' LONG FRAMES OF '+times.length+'   /   '+Math.round(times.at(-1))+' MS MAX GAP',W/2,78,12,orange)
+}
+// In this test there are no playfield listeners, no audio context and no
+// controls. Compare physical taps with the same road and automatic jumps.
+function startProbe(){
+ pad.hidden=true
+ probe.start=performance.now()
+ probe.phase=-1;probe.previous=0
+ for(const samples of probe.results)samples.length=0
+ reset()
+}
+function sampleProbe(){
+ const now=performance.now()
+ const phase=Math.floor((now-probe.start-1500)/5000)
+ if(phase>=3){
+  probe.phase=3
+  pause()
+  return
+ }
+ if(phase>=0&&phase===probe.phase)probe.results[phase].push(now-probe.previous)
+ probe.previous=now
+ probe.phase=phase
+ held=phase===2
+}
+function probeHud(){
+ if(probe.phase<3){
+  rect(W/2-135,16,270,32,ink)
+  label(probe.titles[probe.phase]||'GET READY',W/2,37,15,cream)
+  return
+ }
+ const names=['ROLL','TAP ONLY','AUTO JUMPS']
+ rect(W/2-181,60,362,204,ink)
+ label('TOUCH TEST',W/2,93,23,cream)
+ label('5 SEC EACH',W/2-155,122,11,orange,'left')
+ label('LATE / TOTAL',W/2+20,122,11,orange)
+ label('MAX GAP',W/2+116,122,11,orange)
+ const baseline=probe.results[0].slice().sort((a,b)=>a-b)
+ const median=baseline[Math.floor(baseline.length/2)]
+ probe.results.forEach((samples,i)=>{
+  const y=148+i*25
+  const late=samples.filter(ms=>ms>median*1.5).length
+  label(names[i],W/2-155,y,14,cream,'left')
+  label(late+' / '+samples.length,W/2+20,y,14,cream)
+  label(Math.round(Math.max(0,...samples))+' ms',W/2+116,y,14,cream)
+ })
+ label('BASELINE '+Math.round(median)+' ms   /   '+motion.resizes+' RESIZES',W/2,235,12,orange)
 }
 function resetTransform(){
  g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
@@ -48,10 +99,10 @@ function resize(){
  const pixelsW=Math.round(W*scale),pixelsH=Math.round(H*scale)
  if(canvas.width!==pixelsW)canvas.width=pixelsW
  if(canvas.height!==pixelsH)canvas.height=pixelsH
- stage.style.width=W*css+'px';stage.style.height=H*css+'px'
+ canvas.style.width=W*css+'px';canvas.style.height=H*css+'px'
  const cw=css*(portrait?H:W),ch=css*(portrait?W:H)
- viewport={w,h,css,dpr:devicePixelRatio,left:(w-cw)/2,top:(h-ch)/2,cw,ch}
- stage.style.left=w/2+'px';stage.style.top=h/2+'px'
+ viewport={w,h,dpr:devicePixelRatio,left:(w-cw)/2,top:(h-ch)/2,cw,ch}
+ canvas.style.left=w/2+'px';canvas.style.top=h/2+'px'
  resetTransform()
 }
 resize();onresize=resize
@@ -182,7 +233,7 @@ function fx(k){
 }
 function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
 function reset(){
- layers.stop()
+ pad.onclick=null
  quietWind();clock(0,false);acc=0;prevX=prevY=viewX=riderLift=0
  if(endless)loadCourse(null)
  p=fresh();mode='run';held=false;dust=[];timer=0
@@ -190,6 +241,7 @@ function reset(){
 function pause(){
  if(mode==='run'){quietWind();mode='pause';held=false;resize()}
  else if(mode==='pause'){last=performance.now();mode='run'}
+ if(!probe)pad.onclick=mode==='pause'?menuPress:null
 }
 function overLevels(x,y){return ['ready','pause','won'].includes(mode)&&Math.abs(x-W*.6)<91&&Math.abs(y-(mode==='ready'?266:237))<22}
 function pauseAction(x,y){
@@ -202,41 +254,77 @@ function toggleSound(){
  save()
 }
 function press(x,y){
+ if(mode==='run'){
+  if(y<51&&x>W-51)pause()
+  else{held=true;p.buffer=bufferTime}
+  return
+ }
  if(pauseAction(x,y))return
  if(!ac||ac.state!=='running')unlock().catch(()=>{})
- if(mode==='run'&&y<51&&x>W-51){pause();return}
  if(overLevels(x,y))return
  if(mode==='ready'||mode==='won'){attempt=1;reset();return}
  if(mode==='pause'){pause();return}
- if(mode==='run'){held=true;p.buffer=bufferTime}
 }
 function coords(e){
  const {left,top,cw,ch}=viewport
  const u=(e.clientX-left)/cw,v=(e.clientY-top)/ch
  return portrait?[v*W,(1-u)*H]:[u*W,v*H]
 }
-// CSS touch-action already disables browser gestures. Avoid a second,
-// scroll-blocking touchstart handler on every gameplay tap.
-canvas.addEventListener('contextmenu',e=>e.preventDefault())
-canvas.addEventListener('pointerdown',e=>{
- if(!e.isPrimary)return
- if(e.pointerType==='touch')touchScreen=true
- else canvas.setPointerCapture(e.pointerId)
- press(...coords(e))
-},{passive:true})
-canvas.onclick=e=>{
- if(mode==='run'||mode==='exit'||mode==='crash')return
+function menuPress(e){
+ if(menuMode!==mode)return
+ menuMode=null
  const [x,y]=coords(e)
  const action=pauseAction(x,y)
  if(action==='options'){openOptions();return}
  if(action==='sound'){toggleSound();return}
  if(overLevels(x,y)){
   if(customRide)openEditor(slot);else openRoutes()
+ }else press(x,y)
+}
+// The drawing surface never participates in hit testing. Only menu screens
+// use native click activation, so a release can't click through a new dialog.
+const pad=document.getElementById('inputPad')
+let contact=null,menuMode=null,anchor=0
+function slideY(e){return portrait?-e.clientX:e.clientY}
+function inputDown(e){
+ if(e.target!==pad||!e.isPrimary||e.button!==0||contact!==null)return
+ if(e.pointerType==='touch')touchScreen=true
+ menuMode=mode==='run'?null:mode
+ if(menuMode)return
+ contact=e.pointerId
+ const {left,top,cw,ch}=viewport
+ const inPause=portrait?
+  e.clientY>top+ch*(1-51/W)&&e.clientX>left+cw*(1-51/H):
+  e.clientX>left+cw*(1-51/W)&&e.clientY<top+ch*51/H
+ if(inPause){pause();return}
+ if(slide){anchor=slideY(e);return}
+ held=true
+ p.buffer=bufferTime
+}
+function inputEnd(e){
+ if(contact!==e.pointerId)return
+ contact=null
+ held=false
+}
+function inputSlide(e){
+ if(e.pointerId!==contact||mode!=='run'||menuMode)return
+ const y=slideY(e)
+ if(held){
+  anchor=Math.min(anchor,y)
+  if(y-anchor>=24){held=false;anchor=y}
+ }else{
+  anchor=Math.max(anchor,y)
+  if(anchor-y>=24){held=true;p.buffer=bufferTime;anchor=y}
  }
 }
-onpointerup=onpointercancel=e=>{if(e.isPrimary)held=false}
+if(!probe){
+ addEventListener('pointerdown',inputDown,{passive:true})
+ addEventListener('pointerup',inputEnd,{passive:true})
+ addEventListener('pointercancel',inputEnd,{passive:true})
+ if(slide)addEventListener('pointermove',inputSlide,{passive:true})
+}
 onkeydown=e=>{
- if(e.repeat||options.open||routes.open)return
+ if(probe||e.repeat||options.open||routes.open)return
  if(e.code==='KeyL'){unlock();openRoutes();return}
  if(e.code==='KeyO'){openOptions();return}
  if(['Space','ArrowUp','KeyW','Enter'].includes(e.code)){e.preventDefault();press(0,100)}
@@ -245,7 +333,8 @@ onkeydown=e=>{
  if(e.code==='KeyR'){unlock().catch(()=>{});attempt++;reset()}
 }
 onkeyup=e=>{if(['Space','ArrowUp','KeyW','Enter'].includes(e.code))held=false}
-onblur=()=>{if(mode==='run')pause();held=false;if(rolling){rolling.gain.value=0;volume=-1}}
+onblur=()=>{if(mode==='run')pause();contact=menuMode=null;held=false;if(rolling){rolling.gain.value=0;volume=-1}}
+if(probe)onfocus=()=>{if(mode==='pause'&&probe.phase<3)startProbe()}
 document.onvisibilitychange=()=>{if(document.hidden){onblur();ac?.suspend()}}
 function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
 function label(s,x,y,size,c=ink,align='center'){
@@ -272,14 +361,13 @@ const marks=jumpMarks.getContext('2d')
 marks.setTransform(3,0,0,3,74*3,30*3)
 marks.fillStyle=ink;marks.fill(flicks)
 function riderX(){return X+(mode==="exit"?speed*timer:0)}
-function drawRider(x,y,marksVisible){
- g.save();g.translate(x,y)
+function skater(){
+ g.save();g.translate(riderX(),floor-riderLift)
+
  cut(ride,rider,306,441,296,382,-43,-112,86,112)
- if(marksVisible)g.drawImage(jumpMarks,-74,-30,28,32)
+ if(!p.on&&p.t<flight)g.drawImage(jumpMarks,-74,-30,28,32)
  g.restore()
 }
-function skater(){drawRider(riderX(),floor-riderLift,!p.on&&p.t<flight)}
-function drawDust(){for(const d of dust)rect(d.x,d.y,d.r,d.r,ink)}
 function cone(x,h=0){cut(art,hazard,608,666,189,203,x-29,floor-h-62,58,62)}
 // Compose the entire two-panel repeat once, including the cover over the mirrored tag.
 function backdrop(sx,sy,sw,sh,y,h,rate,cover=false){
@@ -301,13 +389,12 @@ function backdrop(sx,sy,sw,sh,y,h,rate,cover=false){
  ctx.restore()
  if(cover)ctx.drawImage(art,744,413,416,247,sw,72,416,248)
  const width=2*sw*h/(sh+sky), drawHeight=cover?H-y:h
- const draw=distance=>{
+ return distance=>{
   const offset=(distance*rate)%width
   for(let x=-offset;x<W;x+=width){
    g.drawImage(strip,x,y,width+.5,drawHeight+.5)
   }
  }
- return Object.assign(draw,{strip,width,y,height:drawHeight,rate})
 }
 let skyline,wall
 // Print once at high resolution so the grain stays attached to the scenery.
@@ -495,6 +582,7 @@ function warmArtwork(){
  g.restore()
 }
 function hud(){
+ if(probe){probeHud();return}
  if(mode==='run'){
   g.save()
   g.translate(W-25,24)
@@ -507,7 +595,8 @@ function hud(){
   rect(-115,-44,230,86,ink)
   label(mode==='ready'?courseTitle:mode==='won'?'LINE CLEARED':'PAUSED',0,-12,25,cream)
   label(mode==='ready'?'TAP TO RIDE':mode==='won'?'TAP TO REPLAY':'TAP TO RESUME',0,15,18,orange)
-  label(mode==='ready'?'TAP TO JUMP':(endless?Math.floor(p.x/100)+' M':courseTitle)+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
+  const hint=slide?'SLIDE UP TO JUMP / DOWN TO ROLL':'TAP TO JUMP'
+  label(mode==='ready'?hint:(endless?Math.floor(p.x/100)+' M':courseTitle)+'  /  BEST '+best+(endless?' M':'%'),0,33,10,cream)
   g.restore()
   const by=mode==='ready'?266:237
   rect(W*.6-82,by-17,164,34,ink)
@@ -600,18 +689,15 @@ let last=0,acc=0,volume=-1,musicLevel=-1
 const clock=frameClock()
 function draw(now){
  requestAnimationFrame(draw)
- if(motion){
+ if(probe&&mode==='run')sampleProbe()
+ else if(motion){
   if(mode==='run'&&motion.previous&&now>motion.previous){
    motion.intervals[motion.frames++%motion.intervals.length]=now-motion.previous
   }
   motion.previous=mode==='run'?now:0
  }
  if(routes.open)edgePan(now)
- // The scrolling transforms continue during a late callback. Advance every
- // missed physics tick on the same timeline instead of slowing the camera.
- const delta=now-last
- if(mode!=='run'||delta>1000)layers.stop()
- const elapsed=layers.active?Math.max(0,delta)/1000:clock(delta,mode==='run'||mode==='exit')
+ const elapsed=clock(now-last,mode==='run'||mode==='exit')
  last=now
  if(mode!=='pause'&&mode!=='ready'&&mode!=='won')acc+=elapsed
  while(acc>=dt){
@@ -633,14 +719,9 @@ function draw(now){
  if(music&&musicLevel!==level){
   musicLevel=level;music.gain.setTargetAtTime(level,ac.currentTime,.04)
  }
- if(mode==='run'){
-  const animated=layers.render(now)
-  if(motion)motion.renderer=animated?'LAYERS':'CANVAS'
-  if(animated){idleFrame=null;return}
- }
- layers.stop()
  // Avoid redrawing an unchanged full-screen texture behind menus and idle screens.
  const idle=mode==='ready'||mode==='pause'||mode==='won'
+ if(!probe&&idle!==!!pad.onclick)pad.onclick=idle?menuPress:null
  const key=idle?[mode,muted,best,attempt,courseTitle,canvas.width,canvas.height].join('|'):null
  if(routes.open||options.open||(idle&&idleFrame===key))return
  idleFrame=key
@@ -648,7 +729,7 @@ function draw(now){
  world(viewX)
  g.save()
  if(mode==='crash')crashPrint();else if(mode!=='won')skater()
- drawDust()
+ for(let d of dust)rect(d.x,d.y,d.r,d.r,ink)
  g.restore()
  hud()
 }
@@ -658,5 +739,6 @@ Promise.all([art.decode(),ride.decode(),scriptsReady]).then(()=>{
  skyline=backdrop(0,111,1672,227,0,115,.13)
  wall=backdrop(650,341,1022,320,115,194,.48,true)
  warmArtwork()
+ if(probe)startProbe()
  draw(performance.now())
 })

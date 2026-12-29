@@ -2,6 +2,8 @@
 
 [Play The Yard](https://josh72811.github.io/ollie/) in a landscape browser. Tap to start, tap to jump, and hold to repeat jumps. On desktop, use Space to jump, P to pause and O to pick a soundtrack. On touchscreens, pause to access sound and options.
 
+For [slide controls](https://josh72811.github.io/ollie/?slide), tap to start, then rest a thumb on the screen. Slide up to jump and down to roll. Keep your thumb up to repeat jumps. You can keep the same contact through a whole run.
+
 ## Levels and creator
 
 Tap **Levels + Creator** on the title or pause screen, or press L. Choose a course or ride Endless for a distance record. The landscape layout turns sideways when the screen is in portrait.
@@ -19,11 +21,11 @@ With Node.js and npm installed, run `npm start` and open [the local game](http:/
 
 ## Phone motion check
 
-Open the [motion test](https://josh72811.github.io/ollie/?motion) on a phone. Tap to ride on a clear road, try several individual jumps and a held jump, then pause. **Layers** means the browser animates the sky, wall, ground and rider independently of JavaScript callbacks. **Canvas** identifies the fallback renderer. For a direct comparison, [force the canvas renderer](https://josh72811.github.io/ollie/?motion&canvas).
+Open the [touch test](https://josh72811.github.io/ollie/?probe) and follow the prompts. Each phase lasts five seconds. Leave the phone untouched for the first and last phases. Tap repeatedly during the middle phase. The test deliberately registers no gameplay input handlers and plays no audio. Jumps in the final phase are automatic.
 
-The report counts jumps and canvas layout changes during play. It measures the last 1,800 animation intervals and flags gaps longer than 1.5 times the median. A late callback can occur while the layers continue scrolling. Reload to start a fresh check. Measurements stay on the device.
+The report compares actual callback gaps against the first phase's median. A gap above 1.5 times that median counts as late. Browser callbacks and displayed frames can differ. Reload to repeat. Measurements stay on the device.
 
-With Playwright and its WebKit browser installed, run `npm run build` then `node test-motion.cjs` to compare screenshots while the game callback is deliberately held. Pass the live game URL as an argument to test the published version.
+The [motion test](https://josh72811.github.io/ollie/?motion) enables normal controls and sound on a clear road. Pause to see the timing report. With Playwright and its WebKit browser installed, run `npm run build` then `node test-motion.cjs` to check both tests. Pass the live game URL as an argument to check the published version.
 
 ## Publish
 

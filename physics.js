@@ -18,22 +18,6 @@ function landingDistance(rise){
  const seconds=flight*(1+Math.sqrt(1-rise/peak))/2
  return Math.ceil(seconds/dt-1e-8)*dt*speed
 }
-// Find where to end the visual arc if a browser frame is delayed at touchdown.
-// A fall off a ledge starts at t=flight/2. Use the same tick and wheel bounds
-// as step(), without advancing the player or triggering any effects.
-function landingRise(p){
- const origin=p.x-speed*p.t
- let rise=-3*peak
- function consider(left,right,h){
-  const dy=h-p.base
-  if(dy<=rise||dy>peak)return
-  const x=origin+landingDistance(dy)
-  if(x>=left-18&&x<=right+18)rise=dy
- }
- for(const r of roads)consider(r.a,r.b,r.h)
- for(const b of beams)consider(b.x-b.w/2,b.x+b.w/2,b.h)
- return rise
-}
 function construction(kind,spacing){
  if(kind==='beam'){
   beams.push({x:mark,h:height+172,w:126})
@@ -106,10 +90,10 @@ function loadCourse(notes,rng=Math.random){
  else{extend();finish=Infinity}
  roads.push({a:start,b:finish+1200,h:height})
 }
-function grow(x,ahead=1400){
- if(mark-x>ahead && cues.at(-1)>x+500)return
+function grow(x){
+ if(mark-x>1400 && cues.at(-1)>x+500)return
  roads.pop()
- do{extend()}while(mark-x<=ahead)
+ extend()
  roads.push({a:start,b:Infinity,h:height})
  while(roads.length>1&&roads[0].b<x-900)roads.shift()
  while(cones.length&&cones[0].x<x-900)cones.shift()
@@ -257,4 +241,4 @@ function step(p,held,fx=()=>{}){
  if(p.y< -85)p.state='crash'
  if(p.x>=finish)p.state='won'
 }
-if(typeof module!=='undefined')module.exports={landingRise,upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}
+if(typeof module!=='undefined')module.exports={upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}

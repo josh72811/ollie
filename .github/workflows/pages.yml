@@ -26,7 +26,7 @@ jobs:
       - name: Collect game files
         run: |
           mkdir site
-          cp --parents index.html game.js physics.js scene.js routes.js ride.png ollie-preview.png site/
+          cp --parents index.html game.js physics.js routes.js ride.png ollie-preview.png site/
           sed -i "s|\.js\"|.js?v=$GITHUB_SHA\"|g" site/index.html
           cp --parents air.wav land.wav roll.wav takeoffs.wav site/
           cp --parents music/sidewalk-keys.mp3 music/yard-variation.mp3 music/yard-original/yard.mp3 site/

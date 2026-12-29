@@ -1,5 +1,5 @@
 const fs=require('fs')
 let html=fs.readFileSync('index.html','utf8')
-for(let script of ['physics','scene','game','routes'])html=html.replace('<script src="'+script+'.js"></script>',()=>'<script>\n'+fs.readFileSync(script+'.js','utf8')+'\n</script>')
+for(let script of ['physics','game','routes'])html=html.replace('<script src="'+script+'.js"></script>',()=>'<script>\n'+fs.readFileSync(script+'.js','utf8')+'\n</script>')
 for(let name of ['ride.png','ollie-preview.png','land.wav','roll.wav','takeoffs.wav','air.wav','music/sidewalk-keys.mp3','music/yard-variation.mp3'])html=html.replace(name,'data:'+(name.endsWith('png')?'image/png':name.endsWith('mp3')?'audio/mpeg':'audio/wav')+';base64,'+fs.readFileSync(name).toString('base64'))
 fs.writeFileSync('Ollie.html',html)
