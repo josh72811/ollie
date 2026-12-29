@@ -197,6 +197,84 @@ function frameClock(){
 }
 function blend(from,to,t){return from+(to-from)*t}
 function fresh(){return {x:0,y:0,t:0,base:0,on:true,buffer:0,state:'run'}}
+// Source-pixel contours shared with the sprite clips in game.js.
+const riderOutline=[
+ 190,0,206,1,220,6,233,11,244,20,249,28,253,27,258,32,269,53,269,60,
+ 266,62,280,69,287,69,287,72,282,75,272,75,287,86,285,88,274,88,269,86,
+ 276,93,274,97,265,95,254,87,253,90,258,99,258,103,255,107,249,109,
+ 248,116,243,122,241,130,237,134,227,135,207,126,204,127,201,139,193,148,
+ 190,153,174,171,198,161,220,154,236,153,251,159,259,168,264,179,265,194,
+ 262,206,249,234,249,254,245,262,236,268,232,268,231,277,239,282,240,287,
+ 250,292,256,297,260,306,261,315,282,305,289,305,294,309,296,316,290,326,
+ 282,335,274,342,263,347,250,349,252,358,251,364,248,370,240,377,233,380,
+ 223,380,215,376,209,370,205,362,205,351,94,352,94,361,91,370,85,376,
+ 78,380,71,382,62,380,55,375,49,367,47,358,49,351,38,350,22,344,12,336,
+ 6,328,1,318,2,312,6,308,13,308,33,316,44,318,47,303,52,294,45,290,
+ 43,286,35,284,33,275,24,269,19,259,15,258,11,252,10,241,14,232,6,224,
+ 2,214,1,202,4,190,11,175,23,158,26,143,34,130,44,120,59,113,80,107,
+ 70,104,68,96,75,78,82,73,94,74,92,66,97,60,112,56,133,57,143,60,
+ 145,41,150,28,163,13,177,6
+]
+const coneOutline=[76,0,99,0,105,3,108,8,168,177,179,177,187,182,189,203,
+ 0,203,0,193,3,181,7,178,16,177,65,9,71,2]
+// Convert the same vertices used by the canvas to game units once. Each
+// edge stores its bounds so distant edges need no intersection math.
+function outline(points,sw,sh,w,h){
+ const edges=[]
+ for(let i=0,j=points.length-2;i<points.length;j=i,i+=2){
+  const x=(points[j]/sw-.5)*w,y=(1-points[j+1]/sh)*h
+  const endX=(points[i]/sw-.5)*w,endY=(1-points[i+1]/sh)*h
+  edges.push({x,y,dx:endX-x,dy:endY-y,left:Math.min(x,endX),right:Math.max(x,endX),
+   bottom:Math.min(y,endY),top:Math.max(y,endY)})
+ }
+ return edges
+}
+const riderEdges=outline(riderOutline,296,382,86,riderHeight)
+const coneEdges=outline(coneOutline,189,203,58,62)
+function inside(edges,x,y){
+ let odd=false
+ for(const e of edges){
+  if(y>=e.bottom&&y<e.top&&x<e.x+(y-e.y)*e.dx/e.dy)odd=!odd
+ }
+ return odd
+}
+function hitsBox(p,left,right,bottom,top){
+ left-=p.x;right-=p.x;bottom-=p.y;top-=p.y
+ if(right<=-43||left>=43||top<=0||bottom>=riderHeight)return false
+ for(const e of riderEdges){
+  if(e.right<=left||e.left>=right||e.top<=bottom||e.bottom>=top)continue
+  // Clip the edge to the box's vertical range, then test horizontal overlap.
+  if(!e.dy)return true
+  const a=e.x+(Math.max(bottom,e.bottom)-e.y)*e.dx/e.dy
+  const b=e.x+(Math.min(top,e.top)-e.y)*e.dx/e.dy
+  if(Math.max(a,b)>left&&Math.min(a,b)<right)return true
+ }
+ return inside(riderEdges,(left+right)/2,(bottom+top)/2)
+}
+function hitsCone(p,c){
+ const dx=c.x-p.x,dy=c.h-p.y
+ if(Math.abs(dx)>=72||dy<=-62||dy>=riderHeight)return false
+ for(const a of riderEdges){
+  if(a.top<=dy||a.bottom>=dy+62||a.right<=dx-29||a.left>=dx+29)continue
+  for(const b of coneEdges){
+   if(a.top<dy+b.bottom||a.bottom>dy+b.top||a.right<dx+b.left||a.left>dx+b.right)continue
+   // Intersect the two finite edge segments in rider-local coordinates.
+   const det=a.dx*b.dy-a.dy*b.dx
+   if(!det)continue
+   const x=dx+b.x-a.x,y=dy+b.y-a.y
+   const t=(x*b.dy-y*b.dx)/det,u=(x*a.dy-y*a.dx)/det
+   if(t>=0&&t<=1&&u>=0&&u<=1)return true
+  }
+ }
+ return inside(riderEdges,dx,dy+30)
+}
+function hitsBeam(p,b){
+ const l=b.x-b.w/2,r=b.x+b.w/2
+ if(b.wood)return hitsBox(p,l,r,b.h-crateSize,b.h)
+ return hitsBox(p,l,r,b.h-9,b.h)||hitsBox(p,l,r,b.h-beamDepth,b.h-34)||
+  hitsBox(p,l+5,r-5,b.h-34,b.h-9)
+}
+const rearWheel=(71/296-.5)*86,frontWheel=(228/296-.5)*86
 function step(p,held,fx=()=>{}){
  if(p.state!=='run')return
  if(finish===Infinity)grow(p.x)
@@ -208,15 +286,14 @@ function step(p,held,fx=()=>{}){
  p.x+=speed*dt
  let ground
  for(const r of roads){
-  if(r.a>p.x+18)break
-  if(r.b>=p.x-18&&(!ground||r.h>ground.h))ground=r
+  if(r.a>p.x+frontWheel)break
+  if(r.b>=p.x+rearWheel&&r.h<=prev+.01&&(!ground||r.h>ground.h))ground=r
  }
  // A beam supports the wheels only when approached from above.
  for(const b of beams){
-  if(Math.abs(p.x-b.x)<=b.w/2+18&&prev>=b.h-.01&&(!ground||b.h>ground.h))ground=b
+  if(b.x-b.w/2<=p.x+frontWheel&&b.x+b.w/2>=p.x+rearWheel&&prev>=b.h-.01&&(!ground||b.h>ground.h))ground=b
  }
  const surface=ground?.h
- if(p.on&&ground&&surface>p.y+.01){p.state='crash';return}
  if(p.on&&(!ground||surface<p.y-.01)){p.on=false;p.t=flight/2;p.base=p.y-peak}
  if(!p.on){
   p.t+=dt
@@ -224,21 +301,16 @@ function step(p,held,fx=()=>{}){
   p.y=p.base+4*peak*f*(1-f)
  }
  if(!p.on&&ground&&p.y<=surface+1e-7){
-  if(prev<surface-.01){p.state='crash';return}
   fx('land')
   p.y=surface;p.on=true
  }
- for(const beam of beams){
-  if(Math.abs(p.x-beam.x)<=beam.w/2+18&&p.y<beam.h-.01&&p.y+riderHeight>beam.h-(beam.wood?crateSize:beamDepth)){
-   p.state='crash';return
-  }
+ for(const r of roads){
+  if(r.a>=p.x+43)break
+  if(hitsBox(p,r.a,r.b,-Infinity,r.h)){p.state='crash';return}
  }
- for(let c of cones){
-  if(p.y+riderHeight<=c.h)continue
-  let dy=Math.max(0,p.y-c.h)
-  if(dy<60&&Math.abs(c.x-p.x)<32+25-20*dy/60){p.state='crash';return}
- }
+ for(const b of beams)if(hitsBeam(p,b)){p.state='crash';return}
+ for(const c of cones)if(hitsCone(p,c)){p.state='crash';return}
  if(p.y< -85)p.state='crash'
  if(p.x>=finish)p.state='won'
 }
-if(typeof module!=='undefined')module.exports={upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}
+if(typeof module!=='undefined')module.exports={hitsBox,hitsCone,hitsBeam,upgradePiece,frameClock,beams,compileMap,loadMap,fresh,step,cues,cones,roads,get finish(){return finish},loadCourse,levels,phrase,blend,dt,bufferTime,speed}

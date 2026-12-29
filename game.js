@@ -6,70 +6,7 @@ try{best=Number(localStorage.ollieYardV3)||0;muted=localStorage.ollieMuted==='ye
 let portrait=false,courseTitle='01 / THE YARD',bestKey='ollieYardV3',endless=false,customRide=false
 let prevX=0,prevY=0,viewX=0,riderLift=0
 let viewport,idleFrame,touchScreen=navigator.maxTouchPoints>0
-// Optional local phone check. Sample callback gaps without reading canvas
-// pixels or updating the DOM while riding. Only summarize on pause.
-const flags=new URLSearchParams(location.search)
-const slide=flags.has('slide')
-const probe=flags.has('probe')?{
- start:0,phase:-1,previous:0,results:[[],[],[]],
- titles:['HANDS OFF','TAP REPEATEDLY','AUTO JUMPS  /  HANDS OFF']
-}:null
-const motion=flags.has('motion')||probe?
- {intervals:new Float32Array(1800),frames:0,jumps:0,resizes:0,previous:0}:null
-function motionReport(){
- const times=motion.intervals.slice(0,Math.min(motion.frames,motion.intervals.length)).sort()
- if(!times.length)return
- const typical=times[Math.floor(times.length/2)]
- const slow=times.filter(ms=>ms>typical*1.5).length
- rect(W/2-175,38,350,52,ink)
- label(motion.jumps+' JUMPS   /   '+motion.resizes+' RESIZES   /   '+Math.round(1000/typical)+' FPS MEDIAN',W/2,59,12,cream)
- label(slow+' LONG FRAMES OF '+times.length+'   /   '+Math.round(times.at(-1))+' MS MAX GAP',W/2,78,12,orange)
-}
-// In this test there are no playfield listeners, no audio context and no
-// controls. Compare physical taps with the same road and automatic jumps.
-function startProbe(){
- pad.hidden=true
- probe.start=performance.now()
- probe.phase=-1;probe.previous=0
- for(const samples of probe.results)samples.length=0
- reset()
-}
-function sampleProbe(){
- const now=performance.now()
- const phase=Math.floor((now-probe.start-1500)/5000)
- if(phase>=3){
-  probe.phase=3
-  pause()
-  return
- }
- if(phase>=0&&phase===probe.phase)probe.results[phase].push(now-probe.previous)
- probe.previous=now
- probe.phase=phase
- held=phase===2
-}
-function probeHud(){
- if(probe.phase<3){
-  rect(W/2-135,16,270,32,ink)
-  label(probe.titles[probe.phase]||'GET READY',W/2,37,15,cream)
-  return
- }
- const names=['ROLL','TAP ONLY','AUTO JUMPS']
- rect(W/2-181,60,362,204,ink)
- label('TOUCH TEST',W/2,93,23,cream)
- label('5 SEC EACH',W/2-155,122,11,orange,'left')
- label('LATE / TOTAL',W/2+20,122,11,orange)
- label('MAX GAP',W/2+116,122,11,orange)
- const baseline=probe.results[0].slice().sort((a,b)=>a-b)
- const median=baseline[Math.floor(baseline.length/2)]
- probe.results.forEach((samples,i)=>{
-  const y=148+i*25
-  const late=samples.filter(ms=>ms>median*1.5).length
-  label(names[i],W/2-155,y,14,cream,'left')
-  label(late+' / '+samples.length,W/2+20,y,14,cream)
-  label(Math.round(Math.max(0,...samples))+' ms',W/2+116,y,14,cream)
- })
- label('BASELINE '+Math.round(median)+' ms   /   '+motion.resizes+' RESIZES',W/2,235,12,orange)
-}
+const slide=new URLSearchParams(location.search).has('slide')
 function resetTransform(){
  g.setTransform(canvas.width/W,0,0,canvas.height/H,0,0)
 }
@@ -85,7 +22,6 @@ function resize(){
   if(['run','exit','crash'].includes(mode)&&(touchScreen||!dx))return
  }
  idleFrame=null
- if(motion&&mode==='run')motion.resizes++
  portrait=rotated
  const width=Math.max(innerWidth,innerHeight),height=Math.min(innerWidth,innerHeight)
  const style=document.documentElement.style
@@ -228,7 +164,6 @@ function spray(n){
  for(let i=0;i<n;i++)dust.push({x:riderX()+Math.random()*70-36,y:floor-p.y-6,vx:Math.random()*170-210,vy:-Math.random()*120,r:Math.random()*2+.4,life:.15+Math.random()*.23})
 }
 function fx(k){
- if(motion&&k==='pop')motion.jumps++
  effect(k);spray(k==='pop'?6:11)
 }
 function save(){try{localStorage[bestKey]=best;localStorage.ollieMuted=muted?'yes':'no'}catch{}}
@@ -241,7 +176,7 @@ function reset(){
 function pause(){
  if(mode==='run'){quietWind();mode='pause';held=false;resize()}
  else if(mode==='pause'){last=performance.now();mode='run'}
- if(!probe)pad.onclick=mode==='pause'?menuPress:null
+ pad.onclick=mode==='pause'?menuPress:null
 }
 function overLevels(x,y){return ['ready','pause','won'].includes(mode)&&Math.abs(x-W*.6)<91&&Math.abs(y-(mode==='ready'?266:237))<22}
 function pauseAction(x,y){
@@ -317,14 +252,12 @@ function inputSlide(e){
   if(anchor-y>=24){held=true;p.buffer=bufferTime;anchor=y}
  }
 }
-if(!probe){
- addEventListener('pointerdown',inputDown,{passive:true})
- addEventListener('pointerup',inputEnd,{passive:true})
- addEventListener('pointercancel',inputEnd,{passive:true})
- if(slide)addEventListener('pointermove',inputSlide,{passive:true})
-}
+addEventListener('pointerdown',inputDown,{passive:true})
+addEventListener('pointerup',inputEnd,{passive:true})
+addEventListener('pointercancel',inputEnd,{passive:true})
+if(slide)addEventListener('pointermove',inputSlide,{passive:true})
 onkeydown=e=>{
- if(probe||e.repeat||options.open||routes.open)return
+ if(e.repeat||options.open||routes.open)return
  if(e.code==='KeyL'){unlock();openRoutes();return}
  if(e.code==='KeyO'){openOptions();return}
  if(['Space','ArrowUp','KeyW','Enter'].includes(e.code)){e.preventDefault();press(0,100)}
@@ -334,7 +267,6 @@ onkeydown=e=>{
 }
 onkeyup=e=>{if(['Space','ArrowUp','KeyW','Enter'].includes(e.code))held=false}
 onblur=()=>{if(mode==='run')pause();contact=menuMode=null;held=false;if(rolling){rolling.gain.value=0;volume=-1}}
-if(probe)onfocus=()=>{if(mode==='pause'&&probe.phase<3)startProbe()}
 document.onvisibilitychange=()=>{if(document.hidden){onblur();ac?.suspend()}}
 function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
 function label(s,x,y,size,c=ink,align='center'){
@@ -352,8 +284,15 @@ function cut(img,path,sx,sy,sw,sh,x,y,w,h){
  }
  g.drawImage(sprites.get(path),x,y,w,h)
 }
-const rider=new Path2D('M307 648 Q304 618 342 575 L375 540 Q366 490 451 496 Q462 433 525 441 Q568 447 581 502 L600 516 575 540 551 572 507 585 532 594 Q588 584 564 668 L547 712 571 748 Q605 733 602 760 L555 789 Q554 826 528 823 Q502 824 500 792 L401 792 Q397 825 376 823 Q351 822 351 790 Q299 779 306 749 L349 749 352 731 Q307 719 307 648Z')
-const hazard=new Path2D('M608 869 L611 844 625 842 674 672 Q681 660 711 669 L778 843 794 846 797 869 Z')
+function spritePath(points,x,y){
+ const path=new Path2D()
+ path.moveTo(x+points[0],y+points[1])
+ for(let i=2;i<points.length;i+=2)path.lineTo(x+points[i],y+points[i+1])
+ path.closePath()
+ return path
+}
+const rider=spritePath(riderOutline,306,441)
+const hazard=spritePath(coneOutline,608,666)
 const flicks=new Path2D('M-48 -17 Q-66 -28 -69 -25 Q-70 -22 -48 -17 M-49 -13 Q-72 -16 -72 -12 Q-71 -9 -49 -13 M-48 -9 Q-67 -5 -65 -2 Q-63 1 -48 -9')
 const jumpMarks=document.createElement('canvas')
 jumpMarks.width=84;jumpMarks.height=96
@@ -582,7 +521,6 @@ function warmArtwork(){
  g.restore()
 }
 function hud(){
- if(probe){probeHud();return}
  if(mode==='run'){
   g.save()
   g.translate(W-25,24)
@@ -602,7 +540,6 @@ function hud(){
   rect(W*.6-82,by-17,164,34,ink)
   label(customRide?'EDIT LINE':'LEVELS + CREATOR',W*.6,by+5,14,cream)
   if(mode==='pause'){
-   if(motion)motionReport()
    const mid=W*.6
    rect(mid-103,264,99,34,ink);rect(mid+4,264,99,34,ink)
    label(muted?'SOUND OFF':'SOUND ON',mid-53,286,13,cream)
@@ -612,13 +549,13 @@ function hud(){
 }
 // A single printed splat expands on impact, then trails wet ink down the wall.
 function crashPrint(){
- const t=timer
+ const t=Math.max(0,timer-.06)
  const fall=p.y < -10
  const y=fall?H-43:floor-p.y-54
  const burst=1-Math.pow(1-Math.min(t/.14,1),3)
  g.save()
  g.translate(X,y)
- g.globalAlpha=Math.min(1,Math.max(0,(.58-t)/.16))
+ g.globalAlpha=Math.min(1,Math.max(0,(.58-timer)/.16))
  g.save()
  const size=.32+.68*burst
  g.scale(size,size)
@@ -689,13 +626,6 @@ let last=0,acc=0,volume=-1,musicLevel=-1
 const clock=frameClock()
 function draw(now){
  requestAnimationFrame(draw)
- if(probe&&mode==='run')sampleProbe()
- else if(motion){
-  if(mode==='run'&&motion.previous&&now>motion.previous){
-   motion.intervals[motion.frames++%motion.intervals.length]=now-motion.previous
-  }
-  motion.previous=mode==='run'?now:0
- }
  if(routes.open)edgePan(now)
  const elapsed=clock(now-last,mode==='run'||mode==='exit')
  last=now
@@ -721,14 +651,16 @@ function draw(now){
  }
  // Avoid redrawing an unchanged full-screen texture behind menus and idle screens.
  const idle=mode==='ready'||mode==='pause'||mode==='won'
- if(!probe&&idle!==!!pad.onclick)pad.onclick=idle?menuPress:null
+ if(idle!==!!pad.onclick)pad.onclick=idle?menuPress:null
  const key=idle?[mode,muted,best,attempt,courseTitle,canvas.width,canvas.height].join('|'):null
  if(routes.open||options.open||(idle&&idleFrame===key))return
  idleFrame=key
  resetTransform()
  world(viewX)
  g.save()
- if(mode==='crash')crashPrint();else if(mode!=='won')skater()
+ // Show the actual contact before the ink covers it, within the existing retry time.
+ if(mode==='crash'&&timer>=.06)crashPrint()
+ else if(mode!=='won')skater()
  for(let d of dust)rect(d.x,d.y,d.r,d.r,ink)
  g.restore()
  hud()
@@ -739,6 +671,5 @@ Promise.all([art.decode(),ride.decode(),scriptsReady]).then(()=>{
  skyline=backdrop(0,111,1672,227,0,115,.13)
  wall=backdrop(650,341,1022,320,115,194,.48,true)
  warmArtwork()
- if(probe)startProbe()
  draw(performance.now())
 })

@@ -25,6 +25,21 @@ assert.equal(pops,3)
 console.log('Collision, pit, finish and hold checks passed')
 
 const engine=require('./physics')
+// A cone tip can fit between the wheels but must hit either wheel or the deck.
+const aboveTip={x:0,y:58}
+assert.equal(engine.hitsCone(aboveTip,{x:0,h:0}),false)
+for(const x of [-22,23])assert.ok(engine.hitsCone(aboveTip,{x,h:0}))
+assert.ok(engine.hitsCone({x:0,y:52},{x:0,h:0}))
+assert.equal(engine.hitsCone({x:0,y:62},{x:23,h:0}),false)
+assert.equal(engine.hitsBox(fresh(),-10,10,0,7),false)
+assert.ok(engine.hitsBox(fresh(),-10,10,0,12))
+assert.equal(engine.hitsBox(fresh(),-74,-48,0,30),false)
+assert.equal(engine.hitsBox(fresh(),36,45,0,9),false)
+assert.ok(engine.hitsBox(fresh(),36,45,0,21))
+// The back of the crouched rider clears the flange before the hat does.
+assert.equal(engine.hitsBeam(fresh(),{x:-25,w:40,h:150}),false)
+assert.ok(engine.hitsBeam(fresh(),{x:-15,w:40,h:150}))
+console.log('Wheel, deck, tail marks and hat silhouette checks passed')
 for(const level of engine.levels){
  engine.loadCourse(level.notes)
  assert.equal(roads.at(-1).h,0)

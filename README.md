@@ -19,14 +19,6 @@ With Node.js and npm installed, run `npm start` and open [the local game](http:/
 - `npm test` checks jump timing, collisions and level completion.
 - `npm run build` generates a self-contained `Ollie.html` for offline play.
 
-## Phone motion check
-
-Open the [touch test](https://josh72811.github.io/ollie/?probe) and follow the prompts. Each phase lasts five seconds. Leave the phone untouched for the first and last phases. Tap repeatedly during the middle phase. The test deliberately registers no gameplay input handlers and plays no audio. Jumps in the final phase are automatic.
-
-The report compares actual callback gaps against the first phase's median. A gap above 1.5 times that median counts as late. Browser callbacks and displayed frames can differ. Reload to repeat. Measurements stay on the device.
-
-The [motion test](https://josh72811.github.io/ollie/?motion) enables normal controls and sound on a clear road. Pause to see the timing report. With Playwright and its WebKit browser installed, run `npm run build` then `node test-motion.cjs` to check both tests. Pass the live game URL as an argument to check the published version.
-
 ## Publish
 
 Commit changes to `main`, then run `npm run deploy`. This pushes committed changes to `origin/main`. Each new push runs the [Pages workflow](https://github.com/josh72811/ollie/actions/workflows/pages.yml), which tests the game and publishes the runtime files. To publish the same commit again, use **Run workflow**.
